@@ -1,0 +1,148 @@
+import type { AtmosphereState, SpecimenData } from '../types/terrarium';
+
+export const DEFAULT_ATMOSPHERE: AtmosphereState = {
+  timeOfDay: 16.75, // Golden late-afternoon studio sun
+  mist: 0.36,
+  rain: 0.22,
+  soundEnabled: false,
+};
+
+export const STARTER_SPECIMENS: SpecimenData[] = [
+  // Hero arching driftwood centerpiece
+  {
+    id: 'sp-drift-1',
+    type: 'driftwood',
+    variant: 0,
+    x: -0.18,
+    z: -0.12,
+    rotationY: 0.65,
+    scale: 1.25,
+    seed: 1042,
+  },
+  // Secondary weathered stump on right ridge
+  {
+    id: 'sp-drift-2',
+    type: 'driftwood',
+    variant: 2,
+    x: 0.76,
+    z: -0.35,
+    rotationY: -1.1,
+    scale: 0.95,
+    seed: 2219,
+  },
+  // Lush ferns arranged in tiered heights
+  {
+    id: 'sp-fern-1',
+    type: 'fern',
+    variant: 0,
+    x: -0.68,
+    z: -0.62,
+    rotationY: 0.4,
+    scale: 1.22,
+    seed: 3107,
+  },
+  {
+    id: 'sp-fern-2',
+    type: 'fern',
+    variant: 1,
+    x: 0.58,
+    z: 0.36,
+    rotationY: 2.1,
+    scale: 1.05,
+    seed: 4412,
+  },
+  {
+    id: 'sp-fern-3',
+    type: 'fern',
+    variant: 2,
+    x: -0.78,
+    z: 0.48,
+    rotationY: 1.25,
+    scale: 0.94,
+    seed: 5189,
+  },
+  {
+    id: 'sp-fern-4',
+    type: 'fern',
+    variant: 0,
+    x: 0.12,
+    z: -0.88,
+    rotationY: -0.8,
+    scale: 0.92,
+    seed: 6021,
+  },
+  // Moss cushions nestled along the bank and hollow
+  {
+    id: 'sp-moss-1',
+    type: 'moss',
+    variant: 0,
+    x: -0.35,
+    z: 0.55,
+    rotationY: 0.9,
+    scale: 1.18,
+    seed: 7114,
+  },
+  {
+    id: 'sp-moss-2',
+    type: 'moss',
+    variant: 2,
+    x: 0.25,
+    z: 0.72,
+    rotationY: 2.5,
+    scale: 1.06,
+    seed: 7805,
+  },
+  {
+    id: 'sp-moss-3',
+    type: 'moss',
+    variant: 1,
+    x: -0.92,
+    z: -0.08,
+    rotationY: 1.6,
+    scale: 1.08,
+    seed: 8301,
+  },
+  // River cobbles and mossy boulders grounding the composition
+  {
+    id: 'sp-stone-1',
+    type: 'stone',
+    variant: 2,
+    x: 0.28,
+    z: 0.18,
+    rotationY: 0.5,
+    scale: 1.14,
+    seed: 9103,
+  },
+  {
+    id: 'sp-stone-2',
+    type: 'stone',
+    variant: 1,
+    x: -0.14,
+    z: 0.88,
+    rotationY: 2.2,
+    scale: 0.98,
+    seed: 9450,
+  },
+  {
+    id: 'sp-stone-3',
+    type: 'stone',
+    variant: 0,
+    x: 0.92,
+    z: -0.02,
+    rotationY: -0.7,
+    scale: 0.92,
+    seed: 9812,
+  },
+];
+
+export const ZEN_MOSS_GARDEN: SpecimenData[] = [
+  { id: 'zen-stone-1', type: 'stone', variant: 1, x: -0.22, z: -0.18, rotationY: 0.4, scale: 1.32, seed: 1201 },
+  { id: 'zen-stone-2', type: 'stone', variant: 0, x: 0.48, z: 0.26, rotationY: 1.9, scale: 1.08, seed: 1304 },
+  { id: 'zen-stone-3', type: 'stone', variant: 2, x: -0.68, z: 0.34, rotationY: -0.8, scale: 1.0, seed: 1409 },
+  { id: 'zen-moss-1', type: 'moss', variant: 1, x: 0.05, z: 0.38, rotationY: 0.2, scale: 1.3, seed: 2101 },
+  { id: 'zen-moss-2', type: 'moss', variant: 2, x: -0.45, z: -0.58, rotationY: 1.4, scale: 1.15, seed: 2205 },
+  { id: 'zen-moss-3', type: 'moss', variant: 0, x: 0.68, z: -0.42, rotationY: 2.6, scale: 1.2, seed: 2309 },
+  { id: 'zen-moss-4', type: 'moss', variant: 1, x: -0.18, z: 0.86, rotationY: 0.9, scale: 1.05, seed: 2412 },
+  { id: 'zen-fern-1', type: 'fern', variant: 1, x: -0.78, z: -0.45, rotationY: 0.6, scale: 1.05, seed: 3102 },
+  { id: 'zen-fern-2', type: 'fern', variant: 2, x: 0.42, z: -0.76, rotationY: -1.1, scale: 0.96, seed: 3208 },
+];

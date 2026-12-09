@@ -1,0 +1,6 @@
+{
+  "name": "Wardian — 3D Glass Terrarium Studio",
+  "description": "An interactive 3D glass terrarium studio in Three.js for arranging procedural ferns, moss, stones, and driftwood with dynamic sunlight, mist, and gentle rain.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
