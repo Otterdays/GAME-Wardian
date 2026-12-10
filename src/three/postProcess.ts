@@ -14,14 +14,14 @@ export interface PostProcessPipeline {
   dispose: () => void;
 }
 
-const BASE_BLOOM_STRENGTH = 0.36;
-const BLOOM_RADIUS = 0.55;
-const BLOOM_THRESHOLD = 0.86;
-const NIGHT_BLOOM_BOOST = 0.28; // up to 1.28x at nightFactor = 1
+const BASE_BLOOM_STRENGTH = 0.24;
+const BLOOM_RADIUS = 0.42;
+const BLOOM_THRESHOLD = 1.28;
+const NIGHT_BLOOM_BOOST = 0.2; // up to 1.20x at nightFactor = 1
 
-const VIGNETTE_DAY = 0.18;
-const VIGNETTE_NIGHT = 0.32;
-const FILM_GRAIN_AMOUNT = 0.012;
+const VIGNETTE_DAY = 0.14;
+const VIGNETTE_NIGHT = 0.28;
+const FILM_GRAIN_AMOUNT = 0.009;
 
 /**
  * Lightweight Atmospheric Filmic Vignette & Nocturnal Tone Pass.

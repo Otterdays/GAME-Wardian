@@ -525,11 +525,11 @@ export function buildWardianVessel(
 
            // Wind-sculpted sastrugi snow blanket with blue shadow hollows & warm hearth bounce
            float snowCov = smoothstep(0.18, 0.64, vSnowMask - rockExposure * 0.45 + (sastrugi - 0.5) * 0.28 + (powderGrain - 0.5) * 0.1);
-           vec3 snowHollow = mix(vec3(0.48, 0.59, 0.72), vec3(0.28, 0.37, 0.52), uNight * 0.65);
-           vec3 snowCrest = mix(vec3(0.88, 0.93, 0.98), vec3(0.68, 0.78, 0.90), uNight * 0.48);
+           vec3 snowHollow = mix(vec3(0.30, 0.39, 0.50), vec3(0.16, 0.23, 0.35), uNight * 0.68);
+           vec3 snowCrest = mix(vec3(0.64, 0.70, 0.77), vec3(0.42, 0.52, 0.66), uNight * 0.55);
            vec3 snowCol = mix(snowHollow, snowCrest, clamp(sastrugi * 0.58 + powderGrain * 0.24 + 0.2, 0.0, 1.0));
            float hearthBounce = exp(-max(0.0, ogDist - 22.8) * 0.14);
-           snowCol += vec3(0.14, 0.09, 0.04) * hearthBounce * (0.45 + uNight * 0.55);
+           snowCol += vec3(0.11, 0.07, 0.03) * hearthBounce * (0.28 + uNight * 0.55);
 
            // Frosted hoarfrost fringe where snow meets bare forest loam
            bareFloor = mix(bareFloor, vec3(0.56, 0.66, 0.75), smoothstep(0.12, 0.36, snowCov) * 0.42 * fineFrost);
@@ -554,10 +554,10 @@ export function buildWardianVessel(
            vec3 vDir = normalize(vViewPosition);
            float spGlint = pow(max(0.0, sin(spCell * 62.83 + dot(vDir.xz, vec2(9.5, 11.5)) + uTime * 0.35)), 18.0);
            float ogScov = smoothstep(0.24, 0.72, vSnowMask);
-           float spCrystal = step(0.915, spCell) * spGlint * ogScov;
-           totalEmissiveRadiance += vec3(0.76, 0.88, 1.0) * spCrystal * 0.82;
-           // Gentle moonlit sky bounce on snow & frost so outer ground is never pitch black at night
-           totalEmissiveRadiance += vec3(0.042, 0.062, 0.094) * (0.28 + ogScov * 0.72) * (0.65 + uNight * 0.45);`,
+           float spCrystal = step(0.925, spCell) * spGlint * ogScov;
+           totalEmissiveRadiance += vec3(0.72, 0.84, 0.98) * spCrystal * 0.55;
+           // Gentle moonlit sky bounce strictly at night so daylight snow stays crisp and unblown
+           totalEmissiveRadiance += vec3(0.022, 0.036, 0.058) * (0.25 + ogScov * 0.75) * uNight;`,
         );
   };
   const outerGroundMesh = new THREE.Mesh(outerGroundGeo, outerGroundMat);
@@ -1277,9 +1277,9 @@ export function buildWardianVessel(
            float snCell = snHash(floor(vSnowWPos.xz * 34.0));
            vec3 snVDir = normalize(vViewPosition);
            float snGlint = pow(max(0.0, sin(snCell * 62.83 + dot(snVDir.xz, vec2(8.5, 12.0)) + uTime * 0.38)), 18.0);
-           float snSpark = step(0.91, snCell) * snGlint;
-           totalEmissiveRadiance += vec3(0.80, 0.90, 1.0) * snSpark * 0.88;
-           totalEmissiveRadiance += vec3(0.042, 0.06, 0.088) * (1.0 - uNight * 0.42);`,
+           float snSpark = step(0.925, snCell) * snGlint;
+           totalEmissiveRadiance += vec3(0.72, 0.84, 0.98) * snSpark * 0.55;
+           totalEmissiveRadiance += vec3(0.024, 0.038, 0.060) * uNight;`,
         );
   };
   const dummy = new THREE.Object3D();

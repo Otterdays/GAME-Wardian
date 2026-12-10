@@ -267,7 +267,7 @@ export class TerrariumEngine {
     this.scene = new THREE.Scene();
     this.envRT = buildConservatoryEnvironment(this.renderer);
     this.scene.environment = this.envRT.texture;
-    this.scene.environmentIntensity = 0.72;
+    this.scene.environmentIntensity = 0.58;
 
     this.camera = new THREE.PerspectiveCamera(42, width / height, 0.08, 1250);
     this.camera.position.set(...MENU_CAMERA.pos);

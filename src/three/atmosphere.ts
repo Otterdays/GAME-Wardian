@@ -38,13 +38,13 @@ interface Ripple {
 }
 
 const KEYFRAMES = [
-  { h: 0, skyTop: '#060a14', horizon: '#0d1522', sun: '#7390cf', sunInt: 0.68, hemiSky: '#43588c', hemiGround: '#161e26', hemiInt: 0.48, glowInt: 2.25, beam: 0.16, night: 1.0 },
-  { h: 5.5, skyTop: '#161b2e', horizon: '#362b38', sun: '#ff9666', sunInt: 1.25, hemiSky: '#6e668a', hemiGround: '#1e1b18', hemiInt: 0.5, glowInt: 1.25, beam: 0.28, night: 0.5 },
-  { h: 7.5, skyTop: '#294359', horizon: '#756f6a', sun: '#ffd39d', sunInt: 2.05, hemiSky: '#8bb0cf', hemiGround: '#2b261e', hemiInt: 0.58, glowInt: 0.28, beam: 0.36, night: 0.1 },
-  { h: 12.5, skyTop: '#33536b', horizon: '#7e8c89', sun: '#fff7e8', sunInt: 2.3, hemiSky: '#a8cbe0', hemiGround: '#343028', hemiInt: 0.64, glowInt: 0.12, beam: 0.2, night: 0.0 },
-  { h: 17.5, skyTop: '#1e2c3e', horizon: '#5a463c', sun: '#ffaa58', sunInt: 2.1, hemiSky: '#7d92b0', hemiGround: '#26201a', hemiInt: 0.54, glowInt: 0.92, beam: 0.46, night: 0.35 },
-  { h: 19.75, skyTop: '#0e1526', horizon: '#242136', sun: '#8ea4df', sunInt: 0.88, hemiSky: '#4f6494', hemiGround: '#181e26', hemiInt: 0.46, glowInt: 1.95, beam: 0.18, night: 0.85 },
-  { h: 24, skyTop: '#060a14', horizon: '#0d1522', sun: '#7390cf', sunInt: 0.68, hemiSky: '#43588c', hemiGround: '#161e26', hemiInt: 0.48, glowInt: 2.25, beam: 0.16, night: 1.0 },
+  { h: 0, skyTop: '#050912', horizon: '#0b1320', sun: '#7390cf', sunInt: 0.58, hemiSky: '#3b4f7d', hemiGround: '#131a22', hemiInt: 0.42, glowInt: 2.1, beam: 0.14, night: 1.0 },
+  { h: 5.5, skyTop: '#131829', horizon: '#2e2532', sun: '#f59262', sunInt: 1.05, hemiSky: '#5e587a', hemiGround: '#1a1715', hemiInt: 0.44, glowInt: 1.18, beam: 0.24, night: 0.5 },
+  { h: 7.5, skyTop: '#21384c', horizon: '#4c5c66', sun: '#f5ca92', sunInt: 1.45, hemiSky: '#7599b8', hemiGround: '#24211b', hemiInt: 0.46, glowInt: 0.24, beam: 0.3, night: 0.1 },
+  { h: 12.5, skyTop: '#28455c', horizon: '#546b78', sun: '#fff3de', sunInt: 1.62, hemiSky: '#8cb2cc', hemiGround: '#2b2822', hemiInt: 0.5, glowInt: 0.1, beam: 0.18, night: 0.0 },
+  { h: 17.5, skyTop: '#192638', horizon: '#463832', sun: '#f7a254', sunInt: 1.58, hemiSky: '#6b819e', hemiGround: '#211c17', hemiInt: 0.46, glowInt: 0.88, beam: 0.4, night: 0.35 },
+  { h: 19.75, skyTop: '#0c1222', horizon: '#1d1c2e', sun: '#849cd6', sunInt: 0.76, hemiSky: '#445885', hemiGround: '#151b23', hemiInt: 0.42, glowInt: 1.85, beam: 0.16, night: 0.85 },
+  { h: 24, skyTop: '#050912', horizon: '#0b1320', sun: '#7390cf', sunInt: 0.58, hemiSky: '#3b4f7d', hemiGround: '#131a22', hemiInt: 0.42, glowInt: 2.1, beam: 0.14, night: 1.0 },
 ];
 
 const _cA = new THREE.Color();
@@ -890,15 +890,15 @@ export function createAtmosphereController(
 
     const nightFactor = THREE.MathUtils.lerp(k0.night, k1.night, t);
     lastNightFactor = nightFactor;
-    // Thicken atmospheric haze slightly at night so distant alpine ranges feel eerier and deeper
-    fog.density = (0.0022 + nightFactor * 0.0011) * userFogDensity;
+    // Keep daylight crisp and clear while thickening atmospheric haze at night for eerie alpine depth
+    fog.density = (0.0016 + nightFactor * 0.0014) * userFogDensity;
     skyUniforms.uNightFactor.value = nightFactor;
     nightStarVisibility = THREE.MathUtils.smoothstep(nightFactor, 0.06, 0.58);
     starUniforms.uVisibility.value = nightStarVisibility;
     starPoints.visible = nightStarVisibility * userStarBrightness > 0.01;
 
     rimLight.color.copy(_cDayRim).lerp(_cMoonRim, nightFactor);
-    rimLight.intensity = 0.46 + nightFactor * 0.28;
+    rimLight.intensity = 0.32 + nightFactor * 0.24;
 
     snowUniforms.uColor.value.set('#eef6ff').lerp(sunLight.color, 0.22);
     snowUniforms.uOpacity.value = 0.56 + nightFactor * 0.28;
@@ -1025,7 +1025,7 @@ export function createAtmosphereController(
     motePoints.visible = settings.fireflies;
     sunLight.castShadow = !isSoftwareGl && settings.shadows;
     userFogDensity = THREE.MathUtils.clamp(settings.fogDensity ?? 1.0, 0.2, 2.5);
-    fog.density = (0.0022 + lastNightFactor * 0.0011) * userFogDensity;
+    fog.density = (0.0016 + lastNightFactor * 0.0014) * userFogDensity;
   }
 
   function setPixelRatio(pixelRatio: number) {

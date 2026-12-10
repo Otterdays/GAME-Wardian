@@ -43,7 +43,7 @@ export interface VisualSettings {
 }
 
 export const DEFAULT_VISUAL_SETTINGS: VisualSettings = {
-  exposure: 1.06,
+  exposure: 0.98,
   renderScale: 'auto',
   shadows: true,
   snowIntensity: 0.72,
@@ -52,7 +52,7 @@ export const DEFAULT_VISUAL_SETTINGS: VisualSettings = {
   windSway: 1.0,
   glassSheen: 1.0,
   bloom: true,
-  bloomStrength: 0.36,
+  bloomStrength: 0.24,
   aurora: true,
   wildlife: true,
   fogDensity: 1.0,

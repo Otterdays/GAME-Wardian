@@ -918,11 +918,11 @@ export function buildWorldLandmarks(
         float nB = n2(vWPos.xz * 0.135 - vec2(uTime * 0.062, -uTime * 0.031));
         float wisps = smoothstep(0.24, 0.82, nA * 0.58 + nB * 0.42);
 
-        vec3 dayCol = vec3(0.74, 0.80, 0.86);
-        vec3 nightCol = vec3(0.32, 0.48, 0.72);
+        vec3 dayCol = vec3(0.46, 0.54, 0.62);
+        vec3 nightCol = vec3(0.18, 0.30, 0.48);
         vec3 col = mix(dayCol, nightCol, uNight);
 
-        float alpha = edgeMask * wisps * (0.22 + uNight * 0.24);
+        float alpha = edgeMask * wisps * (0.07 + uNight * 0.22);
         if (alpha < 0.004) discard;
         gl_FragColor = vec4(col, alpha);
       }
