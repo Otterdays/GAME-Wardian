@@ -33,6 +33,7 @@ export interface ProceduralTextureSet {
   outerPavingAlbedo: THREE.CanvasTexture;
   outerPavingNormal: THREE.CanvasTexture;
   outerPavingRoughness: THREE.CanvasTexture;
+  mountainRockNormal: THREE.CanvasTexture;
   metalRoughness: THREE.CanvasTexture;
   metalNormal: THREE.CanvasTexture;
   blotterAlbedo: THREE.CanvasTexture;
@@ -789,12 +790,12 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     for (let c = -1; c <= cols; c++) {
       const sx = c * colW + stagger;
       const sy = r * paveRowH;
-      const tone = 82 + Math.floor((rand() - 0.5) * 28);
-      const warm = Math.floor((rand() - 0.35) * 12);
-      const sr = Math.min(130, Math.max(54, tone + warm));
-      const sg = Math.min(132, Math.max(56, tone + 2));
-      const sb = Math.min(134, Math.max(54, tone - Math.floor(warm * 0.4)));
-      const bh = 165 + Math.floor(rand() * 58);
+      const tone = 92 + Math.floor((rand() - 0.5) * 32);
+      const warm = Math.floor((rand() - 0.35) * 14);
+      const sr = Math.min(144, Math.max(58, tone + warm));
+      const sg = Math.min(144, Math.max(60, tone + 3));
+      const sb = Math.min(146, Math.max(58, tone - Math.floor(warm * 0.35)));
+      const bh = 172 + Math.floor(rand() * 58);
 
       outPaveCtx.fillStyle = `rgb(${sr}, ${sg}, ${sb})`;
       outPaveCtx.fillRect(sx + 3.5, sy + 3.5, colW - 7, paveRowH - 7);
@@ -1210,6 +1211,48 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   const spruceNeedlesBump = configureTexture(spruceBumpCanvas, false, anisotropy, 2, 2);
   const spruceNeedlesNormal = configureTexture(spruceNormalCanvas, false, anisotropy, 2, 2);
 
+  // 19. Alpine Cliff Strata & Fractured Slate Normal Map for Distant Mountain Range
+  const [mtnBumpCanvas, mtnBumpCtx] = makeCanvas(512, 512);
+  mtnBumpCtx.fillStyle = '#7c7c7c';
+  mtnBumpCtx.fillRect(0, 0, 512, 512);
+  // Broad angled geological strata bands
+  for (let y = 0; y < 512; y += 2) {
+    const strata =
+      Math.sin(y * 0.095) * 28 +
+      Math.sin(y * 0.27 + 1.1) * 16 +
+      Math.cos(y * 0.045) * 20;
+    const v = Math.max(30, Math.min(228, Math.round(126 + strata)));
+    mtnBumpCtx.fillStyle = `rgb(${v},${v},${v})`;
+    mtnBumpCtx.fillRect(0, y, 512, 2);
+  }
+  // Jagged vertical rock fissures & glacial couloir gullies
+  for (let i = 0; i < 180; i++) {
+    const fx = rand() * 512;
+    const fy = rand() * 512;
+    const len = 36 + rand() * 110;
+    const slope = (rand() - 0.5) * 44;
+    const isCrevasse = rand() < 0.55;
+    mtnBumpCtx.strokeStyle = isCrevasse
+      ? `rgba(${18 + Math.floor(rand() * 35)}, ${18 + Math.floor(rand() * 35)}, ${18 + Math.floor(rand() * 35)}, 0.52)`
+      : `rgba(${190 + Math.floor(rand() * 55)}, ${190 + Math.floor(rand() * 55)}, ${190 + Math.floor(rand() * 55)}, 0.42)`;
+    mtnBumpCtx.lineWidth = 1.4 + rand() * 3.8;
+    mtnBumpCtx.beginPath();
+    mtnBumpCtx.moveTo(fx, fy);
+    mtnBumpCtx.lineTo(fx + slope * 0.5 + (rand() - 0.5) * 14, fy + len * 0.5);
+    mtnBumpCtx.lineTo(fx + slope, fy + len);
+    mtnBumpCtx.stroke();
+  }
+  // Granular scree & crag micro-facets
+  for (let i = 0; i < 4800; i++) {
+    const x = rand() * 512;
+    const y = rand() * 512;
+    const v = 50 + Math.floor(rand() * 165);
+    mtnBumpCtx.fillStyle = `rgba(${v},${v},${v},0.28)`;
+    mtnBumpCtx.fillRect(x, y, 2 + rand() * 7, 1 + rand() * 4);
+  }
+  const mtnNormalCanvas = heightCanvasToNormalCanvas(mtnBumpCanvas, 3.6);
+  const mountainRockNormal = configureTexture(mtnNormalCanvas, false, anisotropy, 1, 1);
+
   return {
     soilAlbedo,
     soilBump,
@@ -1243,6 +1286,7 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     outerPavingAlbedo,
     outerPavingNormal,
     outerPavingRoughness,
+    mountainRockNormal,
     metalRoughness,
     metalNormal,
     blotterAlbedo,
@@ -1299,6 +1343,7 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
       outerPavingAlbedo.dispose();
       outerPavingNormal.dispose();
       outerPavingRoughness.dispose();
+      mountainRockNormal.dispose();
       metalRoughness.dispose();
       metalNormal.dispose();
       blotterAlbedo.dispose();

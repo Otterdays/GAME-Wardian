@@ -33,7 +33,7 @@ const _panDelta = new THREE.Vector3();
 const _upVec = new THREE.Vector3(0, 1, 0);
 
 const CAMERA_MIN_DIST = 0.25;
-const CAMERA_MAX_DIST = 115.0;
+const CAMERA_MAX_DIST = 175.0;
 
 const CAMERA_PRESETS: Record<CameraPreset, { pos: [number, number, number]; target: [number, number, number] }> = {
   showcase: { pos: [12.8, 8.2, 14.8], target: [0, 2.85, 0] },
@@ -41,7 +41,7 @@ const CAMERA_PRESETS: Record<CameraPreset, { pos: [number, number, number]; targ
   canopy: { pos: [0.45, 14.8, 3.8], target: [0, 1.9, 0] },
   macro: { pos: [3.2, 2.1, 3.4], target: [0.45, 1.25, 0.9] },
   side: { pos: [15.8, 4.4, 0.6], target: [0, 2.8, 0] },
-  grounds: { pos: [46.0, 22.0, 48.0], target: [4.0, 1.5, -24.0] },
+  grounds: { pos: [58.0, 26.0, 56.0], target: [4.0, 2.0, -34.0] },
 };
 
 const MENU_CAMERA = { pos: [13.8, 8.8, 16.4] as [number, number, number], target: [-2.8, 2.9, 0] as [number, number, number] };
@@ -229,7 +229,7 @@ export class TerrariumEngine {
     this.scene.environment = this.envRT.texture;
     this.scene.environmentIntensity = 0.72;
 
-    this.camera = new THREE.PerspectiveCamera(42, width / height, 0.08, 420);
+    this.camera = new THREE.PerspectiveCamera(42, width / height, 0.08, 1250);
     this.camera.position.set(...MENU_CAMERA.pos);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -830,17 +830,17 @@ export class TerrariumEngine {
         }
       }
 
-      // Clamp orbit target inside sanctuary world bounds & scale zoom/pan speed smoothly by distance
+      // Clamp orbit target inside expanded sanctuary world bounds & scale zoom/pan speed smoothly by distance
       const targetR = Math.hypot(this.controls.target.x, this.controls.target.z);
-      if (targetR > 72.0) {
-        const inv = 72.0 / targetR;
+      if (targetR > 128.0) {
+        const inv = 128.0 / targetR;
         this.controls.target.x *= inv;
         this.controls.target.z *= inv;
       }
-      this.controls.target.y = THREE.MathUtils.clamp(this.controls.target.y, -3.2, 20.0);
+      this.controls.target.y = THREE.MathUtils.clamp(this.controls.target.y, -3.2, 34.0);
 
       const camDist = this.camera.position.distanceTo(this.controls.target);
-      const distNorm = THREE.MathUtils.clamp((camDist - 1.0) / 70.0, 0, 1);
+      const distNorm = THREE.MathUtils.clamp((camDist - 1.0) / 120.0, 0, 1);
       this.controls.zoomSpeed = THREE.MathUtils.lerp(1.05, 1.95, distNorm);
       this.controls.panSpeed = THREE.MathUtils.lerp(0.62, 1.2, distNorm);
 

@@ -1,6 +1,20 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { buildOuterSanctuary, groundOuterY, TARN_CENTER_X, TARN_CENTER_Z } from './outerSanctuary';
+import {
+  buildOuterSanctuary,
+  GAZEBO_CENTER_X,
+  GAZEBO_CENTER_Z,
+  gazeboSpurCenterZ,
+  groundOuterY,
+  PLAZA_CENTER_X,
+  PLAZA_CENTER_Z,
+  streamCenterX,
+  TARN_CENTER_X,
+  TARN_CENTER_Z,
+  TARN_RADIUS,
+  tarnSpurCenterZ,
+  walkwayCenterX,
+} from './outerSanctuary';
 import { buildOuterWoodlandTrees } from './outerTrees';
 import { BASIN_FLOOR_Y, VESSEL_OUTER_RADIUS } from './terrain';
 import type { ProceduralTextureSet } from './textures';
@@ -317,67 +331,112 @@ export function buildWardianVessel(
     root.add(fbm);
   }
 
-  // High-Resolution Non-Linear Concentric Winter Terrain & Crystalline Snowdrift Ground Shader (extends to r = 170)
-  const ogSegsA = 144;
-  const ogSegsR = 64;
+  // High-Resolution Non-Linear Concentric Winter Terrain & Multi-Biome Ground Shader (extends to r = 285)
+  const ogSegsA = 160;
+  const ogSegsR = 76;
   const ogPositions: number[] = [];
   const ogUvs: number[] = [];
   const ogColors: number[] = [];
   const ogSnowMask: number[] = [];
+  const ogPathMask: number[] = [];
   const ogIndices: number[] = [];
 
-  const _ogColA = new THREE.Color('#18211a');
-  const _ogColMoss = new THREE.Color('#253124');
-  const _ogColSnow = new THREE.Color('#d4e1ec');
-  const _ogColPath = new THREE.Color('#3a403c');
+  const _ogColLoam = new THREE.Color('#232e22');
+  const _ogColMoss = new THREE.Color('#2f412b');
+  const _ogColHeather = new THREE.Color('#3b3932');
+  const _ogColSnow = new THREE.Color('#cfdce8');
+  const _ogColPath = new THREE.Color('#4d534f');
   const _ogTmp = new THREE.Color();
 
   for (let rIdx = 0; rIdx <= ogSegsR; rIdx++) {
     const t = rIdx / ogSegsR;
-    const rad = 22.5 + Math.pow(t, 1.85) * 147.5;
+    // Dense near conservatory, walkways & woodlands; broadens cleanly out to foothills (r = 285)
+    const rad = 22.4 + Math.pow(t, 1.92) * 262.6;
     for (let aIdx = 0; aIdx <= ogSegsA; aIdx++) {
       const ang = (aIdx / ogSegsA) * Math.PI * 2;
       const ox = Math.cos(ang) * rad;
       const oz = Math.sin(ang) * rad;
       const dist = Math.hypot(ox, oz);
 
-      // Compute path/sleigh/tarn clearings so snowbanks stay off paved walkways & pond basin
-      const pathCenterX = Math.sin((-oz - 24.0) * 0.085) * 1.4;
-      const isWalk = oz < -22.0 && oz > -66.0 ? 1 - THREE.MathUtils.smoothstep(Math.abs(ox - pathCenterX), 1.6, 3.6) : 0;
-      const spurT = THREE.MathUtils.clamp((ox - 3.2) / 25.0, 0, 1);
-      const spurZ = -27.5 + spurT * 1.5 + Math.sin(spurT * Math.PI) * 3.8;
-      const isSpur = ox > 2.6 && ox < 29.0 ? 1 - THREE.MathUtils.smoothstep(Math.abs(oz - spurZ), 1.4, 3.0) : 0;
-      const isSleigh = Math.exp(-((ox - -6.8) ** 2 + (oz - -29.0) ** 2) / 5.5);
-      const tarnRim = Math.exp(-((ox - TARN_CENTER_X) ** 2 + (oz - TARN_CENTER_Z) ** 2) / 108.0);
-      const clearMask = THREE.MathUtils.clamp(Math.max(isWalk, isSpur, isSleigh, tarnRim), 0, 1);
+      // Synced path, plaza, gazebo, stream & tarn clearings matching outerSanctuary.ts exactly
+      const walkX = walkwayCenterX(oz);
+      const isWalk =
+        oz < -22.2 && oz > -126.0
+          ? THREE.MathUtils.smoothstep(oz, -126.0, -120.0) *
+            THREE.MathUtils.smoothstep(oz, -22.2, -24.5) *
+            (1 - THREE.MathUtils.smoothstep(Math.abs(ox - walkX), 2.1, 4.6))
+          : 0;
+      const dPlaza = Math.hypot(ox - PLAZA_CENTER_X, oz - PLAZA_CENTER_Z);
+      const isPlaza = 1 - THREE.MathUtils.smoothstep(dPlaza, 6.8, 10.2);
 
+      const gZ = gazeboSpurCenterZ(ox);
+      const isWestSpur =
+        ox < -4.5 && ox > -24.5
+          ? THREE.MathUtils.smoothstep(ox, -24.5, -21.5) *
+            THREE.MathUtils.smoothstep(ox, -4.5, -6.5) *
+            (1 - THREE.MathUtils.smoothstep(Math.abs(oz - gZ), 1.4, 3.4))
+          : 0;
+      const isGazebo = 1 - THREE.MathUtils.smoothstep(Math.hypot(ox - GAZEBO_CENTER_X, oz - GAZEBO_CENTER_Z), 4.8, 8.2);
+
+      const sZ = tarnSpurCenterZ(ox);
+      const isEastSpur =
+        ox > 4.5 && ox < 32.5
+          ? THREE.MathUtils.smoothstep(ox, 4.5, 6.8) *
+            THREE.MathUtils.smoothstep(ox, 32.5, 29.8) *
+            (1 - THREE.MathUtils.smoothstep(Math.abs(oz - sZ), 1.4, 3.5))
+          : 0;
+
+      const isStream =
+        oz < -26.0 && oz > -67.5
+          ? THREE.MathUtils.smoothstep(oz, -67.5, -64.5) *
+            THREE.MathUtils.smoothstep(oz, -26.0, -29.0) *
+            Math.exp(-((ox - streamCenterX(oz)) ** 2) / 6.5)
+          : 0;
+      const isOverlook = 1 - THREE.MathUtils.smoothstep(Math.hypot(ox - walkwayCenterX(-122.0), oz + 122.0), 5.2, 8.8);
+      const isSleigh = Math.exp(-((ox + 6.8) ** 2 + (oz + 29.0) ** 2) / 6.5);
+      const tarnRim = Math.exp(-((ox - TARN_CENTER_X) ** 2 + (oz - TARN_CENTER_Z) ** 2) / ((TARN_RADIUS + 2.4) ** 2));
+
+      const pavedMask = THREE.MathUtils.clamp(
+        Math.max(isWalk, isPlaza, isWestSpur, isGazebo, isEastSpur, isOverlook),
+        0,
+        1,
+      );
+      const clearMask = THREE.MathUtils.clamp(Math.max(pavedMask, isStream, isSleigh, tarnRim), 0, 1);
+
+      // Rolling micro-undulations & snowdrift relief outside cleared paths
       const driftRelief =
-        (Math.sin(ox * 0.24 + 0.6) * Math.cos(oz * 0.22 - 0.5) * 0.14 +
-          Math.sin((ox - oz) * 0.14) * 0.085) *
+        (Math.sin(ox * 0.21 + 0.6) * Math.cos(oz * 0.19 - 0.5) * 0.18 +
+          Math.sin((ox - oz) * 0.11) * 0.14 +
+          Math.cos(ox * 0.055 - oz * 0.062) * 0.32 * THREE.MathUtils.smoothstep(dist, 55.0, 145.0)) *
         (1 - clearMask * 0.94) *
-        THREE.MathUtils.smoothstep(dist, 22.8, 28.0);
+        THREE.MathUtils.smoothstep(dist, 23.0, 29.0);
       const oy = groundOuterY(ox, oz) + driftRelief;
 
       ogPositions.push(ox, oy, oz);
-      ogUvs.push(ox * 0.08, oz * 0.08);
+      ogUvs.push(ox * 0.075, oz * 0.075);
 
       const patchNoise =
-        Math.sin(ox * 0.25 + 1.1) * Math.cos(oz * 0.23 - 0.7) * 0.5 +
-        Math.sin((ox + oz) * 0.14) * 0.5;
+        Math.sin(ox * 0.19 + 1.1) * Math.cos(oz * 0.17 - 0.7) * 0.45 +
+        Math.sin((ox + oz) * 0.095) * 0.35 +
+        Math.cos((ox - oz) * 0.045) * 0.2;
+      const elevationSnowBoost = THREE.MathUtils.smoothstep(oy, 2.0, 14.0) * 0.28;
       const baseSnow = THREE.MathUtils.clamp(
-        (patchNoise * 0.36 + 0.64) * THREE.MathUtils.smoothstep(dist, 22.6, 30.0),
-        0.18,
-        0.98,
+        (patchNoise * 0.34 + 0.58 + elevationSnowBoost) * THREE.MathUtils.smoothstep(dist, 22.8, 31.0),
+        0.16,
+        0.96,
       );
-      const snowAmount = baseSnow * (1 - clearMask * 0.78);
+      const snowAmount = baseSnow * (1 - clearMask * 0.84);
       ogSnowMask.push(snowAmount);
+      ogPathMask.push(pavedMask);
 
+      const biomeMix = 0.5 + 0.5 * Math.sin(ox * 0.09 + oz * 0.07);
       _ogTmp
-        .copy(_ogColA)
-        .lerp(_ogColMoss, 0.42 + 0.38 * Math.sin(ox * 0.2))
-        .lerp(_ogColSnow, snowAmount);
-      if (isWalk > 0.01 || isSpur > 0.01) {
-        _ogTmp.lerp(_ogColPath, Math.max(isWalk, isSpur) * 0.62);
+        .copy(_ogColLoam)
+        .lerp(_ogColMoss, 0.45 + 0.35 * Math.sin(ox * 0.16 - oz * 0.12))
+        .lerp(_ogColHeather, biomeMix * 0.34)
+        .lerp(_ogColSnow, snowAmount * 0.88);
+      if (pavedMask > 0.01) {
+        _ogTmp.lerp(_ogColPath, pavedMask * 0.68);
       }
       ogColors.push(_ogTmp.r, _ogTmp.g, _ogTmp.b);
     }
@@ -389,8 +448,9 @@ export function buildWardianVessel(
       const b = a + ogStride;
       const c = b + 1;
       const d = a + 1;
-      ogIndices.push(a, b, d);
-      ogIndices.push(b, c, d);
+      // Counter-clockwise when viewed from +Y so terrain normals point UP (+Y) and never backface-cull!
+      ogIndices.push(a, d, b);
+      ogIndices.push(b, d, c);
     }
   }
   const outerGroundGeo = new THREE.BufferGeometry();
@@ -398,28 +458,34 @@ export function buildWardianVessel(
   outerGroundGeo.setAttribute('uv', new THREE.Float32BufferAttribute(ogUvs, 2));
   outerGroundGeo.setAttribute('color', new THREE.Float32BufferAttribute(ogColors, 3));
   outerGroundGeo.setAttribute('aSnowAmount', new THREE.Float32BufferAttribute(ogSnowMask, 1));
+  outerGroundGeo.setAttribute('aPathMask', new THREE.Float32BufferAttribute(ogPathMask, 1));
   outerGroundGeo.setIndex(ogIndices);
   outerGroundGeo.computeVertexNormals();
 
   const outerGroundMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
+    normalMap: textures.soilNormal,
+    normalScale: new THREE.Vector2(0.85, 0.85),
     roughness: 0.86,
     metalness: 0.0,
-    envMapIntensity: 0.26,
+    envMapIntensity: 0.34,
   });
+  outerGroundMat.customProgramCacheKey = () => 'outer_winter_terrain_v2';
   outerGroundMat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = snowUniforms.uTime;
     shader.uniforms.uNight = snowUniforms.uNight;
     shader.vertexShader =
-      `attribute float aSnowAmount;\nvarying vec3 vOgWorldPos;\nvarying float vSnowMask;\n` +
+      `attribute float aSnowAmount;\nattribute float aPathMask;\nvarying vec3 vOgWorldPos;\nvarying vec3 vOgWorldNorm;\nvarying float vSnowMask;\nvarying float vPathMask;\n` +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
          vOgWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
-         vSnowMask = aSnowAmount;`,
+         vOgWorldNorm = normalize(mat3(modelMatrix) * objectNormal);
+         vSnowMask = aSnowAmount;
+         vPathMask = aPathMask;`,
       );
     shader.fragmentShader =
-      `uniform float uTime;\nuniform float uNight;\nvarying vec3 vOgWorldPos;\nvarying float vSnowMask;\n
+      `uniform float uTime;\nuniform float uNight;\nvarying vec3 vOgWorldPos;\nvarying vec3 vOgWorldNorm;\nvarying float vSnowMask;\nvarying float vPathMask;\n
        float ogHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
        float ogNoise(vec2 p) {
          vec2 i = floor(p);
@@ -435,36 +501,58 @@ export function buildWardianVessel(
         .replace(
           '#include <color_fragment>',
           `#include <color_fragment>
-           float sastrugi = ogNoise(vOgWorldPos.xz * vec2(0.65, 0.28) + vec2(0.42 * sin(vOgWorldPos.z * 0.16), 0.0));
-           float powderGrain = ogNoise(vOgWorldPos.xz * 5.6);
-           float fineFrost = ogNoise(vOgWorldPos.xz * 18.0);
-           float snowCov = smoothstep(0.22, 0.66, vSnowMask + (sastrugi - 0.5) * 0.26 + (powderGrain - 0.5) * 0.12);
-           vec3 snowHollow = vec3(0.46, 0.57, 0.69);
-           vec3 snowCrest = vec3(0.88, 0.93, 0.97);
-           vec3 snowCol = mix(snowHollow, snowCrest, clamp(sastrugi * 0.62 + powderGrain * 0.24 + 0.18, 0.0, 1.0));
-           float hearthBounce = exp(-max(0.0, length(vOgWorldPos.xz) - 22.8) * 0.2);
-           snowCol += vec3(0.11, 0.075, 0.035) * hearthBounce * 0.45;
-           vec3 bareFloor = mix(diffuseColor.rgb * 0.72, diffuseColor.rgb * 1.12, powderGrain);
-           bareFloor = mix(bareFloor, vec3(0.58, 0.67, 0.74), smoothstep(0.18, 0.38, snowCov) * 0.45 * fineFrost);
-           diffuseColor.rgb = mix(bareFloor, snowCol, snowCov);`,
+           float ogDist = length(vOgWorldPos.xz);
+           float macroField = ogNoise(vOgWorldPos.xz * 0.045);
+           float sastrugi = ogNoise(vOgWorldPos.xz * vec2(0.55, 0.24) + vec2(0.42 * sin(vOgWorldPos.z * 0.14), 0.0));
+           float powderGrain = ogNoise(vOgWorldPos.xz * 3.8);
+           float fineFrost = ogNoise(vOgWorldPos.xz * 14.0);
+           float slopeSteep = 1.0 - clamp(vOgWorldNorm.y, 0.0, 1.0);
+
+           // Exposed slate/granite scree on steeper hillside slopes
+           float rockExposure = smoothstep(0.09, 0.26, slopeSteep + (macroField - 0.5) * 0.08);
+           vec3 screeCol = mix(vec3(0.22, 0.25, 0.27), vec3(0.38, 0.41, 0.43), powderGrain);
+
+           // Multi-tone forest floor & frosted moss/heather underlayer
+           vec3 forestLoam = mix(diffuseColor.rgb * 0.82, diffuseColor.rgb * 1.24, powderGrain);
+           vec3 gravelShoulder = mix(vec3(0.28, 0.30, 0.29), vec3(0.45, 0.48, 0.46), fineFrost);
+           vec3 bareFloor = mix(forestLoam, gravelShoulder, smoothstep(0.15, 0.8, vPathMask) * 0.72);
+           bareFloor = mix(bareFloor, screeCol, rockExposure * 0.78);
+
+           // Wind-sculpted sastrugi snow blanket with blue shadow hollows & warm hearth bounce
+           float snowCov = smoothstep(0.18, 0.64, vSnowMask - rockExposure * 0.45 + (sastrugi - 0.5) * 0.28 + (powderGrain - 0.5) * 0.1);
+           vec3 snowHollow = mix(vec3(0.48, 0.59, 0.72), vec3(0.28, 0.37, 0.52), uNight * 0.65);
+           vec3 snowCrest = mix(vec3(0.88, 0.93, 0.98), vec3(0.68, 0.78, 0.90), uNight * 0.48);
+           vec3 snowCol = mix(snowHollow, snowCrest, clamp(sastrugi * 0.58 + powderGrain * 0.24 + 0.2, 0.0, 1.0));
+           float hearthBounce = exp(-max(0.0, ogDist - 22.8) * 0.14);
+           snowCol += vec3(0.14, 0.09, 0.04) * hearthBounce * (0.45 + uNight * 0.55);
+
+           // Frosted hoarfrost fringe where snow meets bare forest loam
+           bareFloor = mix(bareFloor, vec3(0.56, 0.66, 0.75), smoothstep(0.12, 0.36, snowCov) * 0.42 * fineFrost);
+           vec3 finalGround = mix(bareFloor, snowCol, snowCov);
+
+           // Subtle eerie distant foothill darkening toward the mountain base at night
+           float farShadow = smoothstep(135.0, 265.0, ogDist);
+           finalGround = mix(finalGround, mix(vec3(0.16, 0.22, 0.28), vec3(0.06, 0.09, 0.15), uNight), farShadow * 0.45);
+           diffuseColor.rgb = finalGround;`,
         )
         .replace(
           '#include <roughnessmap_fragment>',
           `#include <roughnessmap_fragment>
-           float ogR = ogNoise(vOgWorldPos.xz * 3.2);
-           float ogSnowR = smoothstep(0.24, 0.72, vSnowMask);
-           roughnessFactor = mix(0.94, clamp(0.52 + ogR * 0.24, 0.45, 0.82), ogSnowR);`,
+           float ogR = ogNoise(vOgWorldPos.xz * 2.8);
+           float ogSnowR = smoothstep(0.2, 0.68, vSnowMask);
+           roughnessFactor = mix(0.93, clamp(0.48 + ogR * 0.26, 0.42, 0.80), ogSnowR);`,
         )
         .replace(
           '#include <emissivemap_fragment>',
           `#include <emissivemap_fragment>
-           float spCell = ogHash(floor(vOgWorldPos.xz * 24.0));
+           float spCell = ogHash(floor(vOgWorldPos.xz * 22.0));
            vec3 vDir = normalize(vViewPosition);
            float spGlint = pow(max(0.0, sin(spCell * 62.83 + dot(vDir.xz, vec2(9.5, 11.5)) + uTime * 0.35)), 18.0);
-           float ogScov = smoothstep(0.26, 0.74, vSnowMask);
+           float ogScov = smoothstep(0.24, 0.72, vSnowMask);
            float spCrystal = step(0.915, spCell) * spGlint * ogScov;
-           totalEmissiveRadiance += vec3(0.76, 0.88, 1.0) * spCrystal * 0.85;
-           totalEmissiveRadiance += vec3(0.036, 0.054, 0.082) * ogScov * (1.0 - uNight * 0.42);`,
+           totalEmissiveRadiance += vec3(0.76, 0.88, 1.0) * spCrystal * 0.82;
+           // Gentle moonlit sky bounce on snow & frost so outer ground is never pitch black at night
+           totalEmissiveRadiance += vec3(0.042, 0.062, 0.094) * (0.28 + ogScov * 0.72) * (0.65 + uNight * 0.45);`,
         );
   };
   const outerGroundMesh = new THREE.Mesh(outerGroundGeo, outerGroundMat);
@@ -1250,8 +1338,11 @@ export function buildWardianVessel(
   }
   outerRockMesh.instanceMatrix.needsUpdate = true;
   outerRockMesh.computeBoundingSphere();
+  outerRockMesh.castShadow = true;
+  outerRockMesh.receiveShadow = true;
   outerRockSnowMesh.instanceMatrix.needsUpdate = true;
   outerRockSnowMesh.computeBoundingSphere();
+  outerRockSnowMesh.receiveShadow = true;
   root.add(outerRockMesh);
   root.add(outerRockSnowMesh);
 

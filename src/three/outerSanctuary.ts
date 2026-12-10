@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { buildAlpineMountainRange } from './mountainRange';
 import type { ProceduralTextureSet } from './textures';
 
 export const FLOOR_Y = -3.6;
@@ -44,23 +45,29 @@ export function groundOuterY(ox: number, oz: number): number {
   const rawY =
     -3.65 +
     Math.min(
-      14.5,
-      Math.max(0, (dist - 25.5) * 0.085) * hillWave + Math.max(0, dist - 55) * 0.065 * ridgeWave,
+      24.0,
+      Math.max(0, (dist - 25.5) * 0.085) * hillWave +
+        Math.max(0, dist - 55) * 0.062 * ridgeWave +
+        Math.max(0, dist - 155) * 0.092 * (0.65 + 0.35 * hillWave),
     );
 
   // 1. Courtyard apron skirt around 2x conservatory (r = 22.8..25.8)
   const apronMask = 1 - THREE.MathUtils.smoothstep(dist, 24.5, 29.5);
 
-  // 2. Winding North Flagstone Avenue (z = -22.5..-109)
+  // 2. Winding North Flagstone Avenue (z = -22.5..-124) & Northern Overlook Terrace (z = -122)
   const pX = walkwayCenterX(oz);
   const pLat = Math.abs(ox - pX);
   const inNorth =
-    oz < -22.2 && oz > -110.0
-      ? THREE.MathUtils.smoothstep(oz, -110.0, -104.0) * THREE.MathUtils.smoothstep(oz, -22.2, -24.5)
+    oz < -22.2 && oz > -126.0
+      ? THREE.MathUtils.smoothstep(oz, -126.0, -118.0) * THREE.MathUtils.smoothstep(oz, -22.2, -24.5)
       : 0;
-  const walkMask = inNorth * (1 - THREE.MathUtils.smoothstep(pLat, 2.2, 5.4));
+  const walkMask = inNorth * (1 - THREE.MathUtils.smoothstep(pLat, 2.3, 5.6));
   const walkTargetY =
     -3.62 + Math.max(0, (-oz - 60.0) * 0.025) + Math.sin((-oz - 24.0) * 0.065) * 0.22;
+
+  const overlookX = walkwayCenterX(-122.0);
+  const dOverlook = Math.hypot(ox - overlookX, oz + 122.0);
+  const overlookMask = 1 - THREE.MathUtils.smoothstep(dOverlook, 5.2, 9.2);
 
   // 3. Circular Crossroads Plaza at (0, -44.0)
   const dPlaza = Math.hypot(ox - PLAZA_CENTER_X, oz - PLAZA_CENTER_Z);
@@ -88,10 +95,10 @@ export function groundOuterY(ox: number, oz: number): number {
   const flatTarget = THREE.MathUtils.lerp(
     -3.58,
     walkTargetY,
-    THREE.MathUtils.clamp(walkMask * 0.9, 0, 1),
+    THREE.MathUtils.clamp(Math.max(walkMask, overlookMask) * 0.92, 0, 1),
   );
   const levelMask = THREE.MathUtils.clamp(
-    Math.max(apronMask, walkMask, plazaMask, westSpurMask, gazeboPadMask, eastSpurMask),
+    Math.max(apronMask, walkMask, overlookMask, plazaMask, westSpurMask, gazeboPadMask, eastSpurMask),
     0,
     1,
   );
@@ -470,58 +477,129 @@ export function buildOuterSanctuary(
     group.add(mesh);
   };
 
-  // North Avenue Bedding & ~116 Staggered Beveled Flagstones (z = -24.5..-108)
-  buildRibbonBed(96, (t) => {
-    const z = THREE.MathUtils.lerp(-24.4, -108.5, t);
+  // North Avenue Bedding & 136 Staggered Beveled Flagstones + Dressed Kerb Edging (z = -24.5..-120)
+  buildRibbonBed(112, (t) => {
+    const z = THREE.MathUtils.lerp(-24.4, -120.0, t);
     const x = walkwayCenterX(z);
     const dx = (walkwayCenterX(z - 0.5) - x) / 0.5;
     const len = Math.hypot(dx, -1);
-    return { x, z, hw: 1.95 + Math.sin(t * 26) * 0.1, dirX: dx / len, dirZ: -1 / len };
+    return { x, z, hw: 2.08 + Math.sin(t * 28) * 0.1, dirX: dx / len, dirZ: -1 / len };
   });
 
-  const slabCount = 116;
+  const slabCount = 136;
   for (let i = 0; i < slabCount; i++) {
     const t = i / (slabCount - 1);
-    const z = THREE.MathUtils.lerp(-24.6, -108.0, t);
-    if (Math.abs(z - PLAZA_CENTER_Z) < 5.6) continue; // Plaza mosaic handles center
+    const z = THREE.MathUtils.lerp(-24.6, -118.2, t);
+    if (Math.abs(z - PLAZA_CENTER_Z) < 6.1) continue; // Plaza mosaic handles center
     const pathX = walkwayCenterX(z);
     const colPattern = i % 3;
-    const lateral = colPattern === 0 ? ((i % 2) - 0.5) * 0.24 : colPattern === 1 ? -0.78 : 0.78;
+    const lateral = colPattern === 0 ? ((i % 2) - 0.5) * 0.24 : colPattern === 1 ? -0.84 : 0.84;
     const x = pathX + lateral;
     const y = groundOuterY(x, z);
     const yAhead = groundOuterY(x, z - 0.5);
     const slopeX = Math.atan2(y - yAhead, 0.5);
     const slopeAng = Math.atan2(walkwayCenterX(z - 0.5) - pathX, -0.5);
-    const w = colPattern === 0 ? 1.55 + (i % 2) * 0.26 : 1.18 + (i % 3) * 0.18;
-    const d = colPattern === 0 ? 1.05 + (i % 3) * 0.14 : 0.96 + (i % 2) * 0.16;
-    const slab = makeBeveledFlagstone(w, d, 0.1, i * 2.17 + 3.4);
+    const w = colPattern === 0 ? 1.68 + (i % 2) * 0.28 : 1.24 + (i % 3) * 0.18;
+    const d = colPattern === 0 ? 1.12 + (i % 3) * 0.14 : 0.98 + (i % 2) * 0.16;
+    const slab = makeBeveledFlagstone(w, d, 0.11, i * 2.17 + 3.4);
     slab.rotateX(slopeX * 0.85);
-    slab.rotateY(slopeAng + ((i % 5) - 2) * 0.045);
-    slab.translate(x, y + 0.02, z);
+    slab.rotateY(slopeAng + ((i % 5) - 2) * 0.04);
+    slab.translate(x, y + 0.025, z);
     pavingGeos.push(slab);
+
+    // Dressed granite kerb-stones running neatly along both edges of the avenue
+    if (i % 2 === 0) {
+      [-1.98, 1.98].forEach((sideOff, sIdx) => {
+        const kx = pathX + sideOff;
+        const ky = groundOuterY(kx, z);
+        const kerb = makeBeveledFlagstone(0.38, 1.26, 0.22, 500 + i * 3 + sIdx);
+        kerb.rotateX(slopeX * 0.85);
+        kerb.rotateY(slopeAng);
+        kerb.translate(kx, ky + 0.06, z);
+        stoneGeos.push(kerb);
+      });
+    }
   }
 
-  // Circular Crossroads Plaza at (0, -44.0, r = 7.0)
+  // Carved Stone Trail Milestones along the North Avenue
+  [-58.0, -78.0, -98.0].forEach((mz, mIdx) => {
+    const side = mIdx % 2 === 0 ? -2.75 : 2.75;
+    const mx = walkwayCenterX(mz) + side;
+    const my = groundOuterY(mx, mz);
+    const msBase = new THREE.BoxGeometry(0.68, 0.26, 0.54);
+    msBase.translate(mx, my + 0.12, mz);
+    stoneGeos.push(msBase);
+    const msBody = new THREE.BoxGeometry(0.46, 1.05, 0.34);
+    msBody.translate(mx, my + 0.68, mz);
+    stoneGeos.push(msBody);
+    const msCrown = new THREE.CylinderGeometry(0.23, 0.23, 0.34, 10, 1, false, 0, Math.PI);
+    msCrown.rotateZ(Math.PI / 2);
+    msCrown.rotateY(Math.PI / 2);
+    msCrown.translate(mx, my + 1.2, mz);
+    stoneGeos.push(msCrown);
+    const msSnow = new THREE.SphereGeometry(0.24, 7, 5, 0, Math.PI * 2, 0, Math.PI * 0.55);
+    msSnow.scale(1.05, 0.42, 0.85);
+    msSnow.translate(mx, my + 1.4, mz);
+    snowGeos.push(msSnow);
+  });
+
+  // Circular Crossroads Plaza at (0, -44.0, r = 7.2) with Dressed Curb Ring & Stone Garden Benches
   const plazaY = groundOuterY(PLAZA_CENTER_X, PLAZA_CENTER_Z);
-  const plazaBed = new THREE.CylinderGeometry(7.05, 7.25, 0.08, 36);
+  const plazaBed = new THREE.CylinderGeometry(7.25, 7.45, 0.08, 40);
   plazaBed.translate(PLAZA_CENTER_X, plazaY - 0.01, PLAZA_CENTER_Z);
   const plazaBedMesh = new THREE.Mesh(plazaBed, beddingMat);
   plazaBedMesh.receiveShadow = true;
   group.add(plazaBedMesh);
 
-  for (let ring = 0; ring < 2; ring++) {
-    const count = ring === 0 ? 12 : 20;
-    const rad = ring === 0 ? 3.55 : 5.65;
+  for (let ring = 0; ring < 3; ring++) {
+    const count = ring === 0 ? 12 : ring === 1 ? 18 : 24;
+    const rad = ring === 0 ? 3.25 : ring === 1 ? 4.85 : 6.3;
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2 + ring * 0.15;
       const sx = PLAZA_CENTER_X + Math.cos(a) * rad;
       const sz = PLAZA_CENTER_Z + Math.sin(a) * rad;
-      const flag = makeBeveledFlagstone(ring === 0 ? 1.52 : 1.65, 1.48, 0.1, 200 + ring * 30 + i * 1.4);
+      const flag = makeBeveledFlagstone(ring === 0 ? 1.42 : 1.56, 1.38, 0.1, 200 + ring * 30 + i * 1.4);
       flag.rotateY(-a + Math.PI / 2);
-      flag.translate(sx, groundOuterY(sx, sz) + 0.025, sz);
+      flag.translate(sx, groundOuterY(sx, sz) + 0.028, sz);
       pavingGeos.push(flag);
     }
   }
+  // Outer dressed stone curb blocks around Crossroads Plaza (skipping 4 cardinal walkway entries)
+  for (let c = 0; c < 32; c++) {
+    const a = (c / 32) * Math.PI * 2;
+    const isEntry =
+      Math.abs(Math.sin(a)) < 0.34 || Math.abs(Math.cos(a)) < 0.34;
+    if (isEntry) continue;
+    const cx = PLAZA_CENTER_X + Math.cos(a) * 7.15;
+    const cz = PLAZA_CENTER_Z + Math.sin(a) * 7.15;
+    const pCurb = makeBeveledFlagstone(1.18, 0.42, 0.24, 620 + c);
+    pCurb.rotateY(-a + Math.PI / 2);
+    pCurb.translate(cx, groundOuterY(cx, cz) + 0.08, cz);
+    stoneGeos.push(pCurb);
+  }
+  // 3 Carved Mossy Stone Garden Benches encircling the Crossroads Plaza
+  [Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.75].forEach((ba, bIdx) => {
+    const bx = PLAZA_CENTER_X + Math.cos(ba) * 6.05;
+    const bz = PLAZA_CENTER_Z + Math.sin(ba) * 6.05;
+    const by = groundOuterY(bx, bz);
+    const yaw = -ba + Math.PI / 2;
+    const seat = makeBeveledFlagstone(2.15, 0.66, 0.15, 700 + bIdx);
+    seat.rotateY(yaw);
+    seat.translate(bx, by + 0.52, bz);
+    stoneGeos.push(seat);
+    [-0.74, 0.74].forEach((lx) => {
+      const leg = new THREE.BoxGeometry(0.24, 0.5, 0.54);
+      leg.translate(lx, 0.25, 0);
+      leg.rotateY(yaw);
+      leg.translate(bx, by, bz);
+      stoneGeos.push(leg);
+    });
+    const bSnow = new THREE.SphereGeometry(0.32, 7, 5, 0, Math.PI * 2, 0, Math.PI * 0.52);
+    bSnow.scale(2.4, 0.22, 0.78);
+    bSnow.rotateY(yaw);
+    bSnow.translate(bx, by + 0.68, bz);
+    snowGeos.push(bSnow);
+  });
 
   // Crafted Centerpiece: Frozen Tiered Stone Herbology Fountain & Celestial Brass Sundial
   const fBase = new THREE.CylinderGeometry(2.35, 2.55, 0.42, 8);
@@ -884,12 +962,30 @@ export function buildOuterSanctuary(
     BRIDGE_CENTER_Z - lx * sinBr + lz * cosBr,
   ];
 
-  // Bridge stone abutments & arched masonry rib parapets
-  [-3.35, 3.35].forEach((ax) => {
-    const abut = new THREE.BoxGeometry(1.55, 1.45, 2.85);
+  // Bridge stone abutments, wing walls & arched masonry rib parapets
+  [-3.35, 3.35].forEach((ax, aIdx) => {
+    const abut = new THREE.BoxGeometry(1.65, 1.55, 2.95);
     abut.rotateY(brYaw);
     abut.translate(...brWorld(ax, 0.05, 0));
     stoneGeos.push(abut);
+
+    [-1.48, 1.48].forEach((sz, sIdx) => {
+      const bollardPier = new THREE.BoxGeometry(0.56, 1.15, 0.56);
+      bollardPier.rotateY(brYaw);
+      bollardPier.translate(...brWorld(ax + (aIdx === 0 ? -0.62 : 0.62), 0.42, sz));
+      stoneGeos.push(bollardPier);
+
+      const bollardCap = new THREE.BoxGeometry(0.68, 0.16, 0.68);
+      bollardCap.rotateY(brYaw);
+      bollardCap.translate(...brWorld(ax + (aIdx === 0 ? -0.62 : 0.62), 1.04, sz));
+      stoneGeos.push(bollardCap);
+
+      const bSnow = new THREE.SphereGeometry(0.32, 6, 4, 0, Math.PI * 2, 0, Math.PI * 0.55);
+      bSnow.scale(1.0, 0.3, 1.0);
+      bSnow.translate(...brWorld(ax + (aIdx === 0 ? -0.62 : 0.62), 1.13, sz));
+      snowGeos.push(bSnow);
+      void sIdx;
+    });
   });
 
   const archSegs = 12;
@@ -985,10 +1081,11 @@ export function buildOuterSanctuary(
   curbMesh.instanceMatrix.needsUpdate = true;
   if (curbMesh.instanceColor) curbMesh.instanceColor.needsUpdate = true;
   curbMesh.computeBoundingSphere();
+  curbMesh.castShadow = true;
   curbMesh.receiveShadow = true;
   group.add(curbMesh);
 
-  // Low Mossy Dry-Stone Courtyard Wall (wallR = 31.5) with North Gate, East Tarn & West Gazebo Gaps
+  // Low Mossy Dry-Stone Courtyard Wall (wallR = 31.5) with Stepped Buttress Piers & Gate Gaps
   const wallR = 31.5;
   const segCount = 64;
   for (let i = 0; i < segCount; i++) {
@@ -1011,15 +1108,33 @@ export function buildOuterSanctuary(
     const yaw = Math.atan2(p1x - p0x, p1z - p0z);
     const wy = groundOuterY(mx, mz);
 
-    const wallBlock = new THREE.BoxGeometry(0.68, 1.02, segLen + 0.1);
+    const wallBlock = new THREE.BoxGeometry(0.72, 1.06, segLen + 0.1);
     wallBlock.rotateY(yaw);
-    wallBlock.translate(mx, wy + 0.4, mz);
+    wallBlock.translate(mx, wy + 0.42, mz);
     stoneGeos.push(wallBlock);
 
-    const coping = new THREE.BoxGeometry(0.84, 0.18, segLen + 0.14);
+    const coping = new THREE.BoxGeometry(0.88, 0.2, segLen + 0.14);
     coping.rotateY(yaw);
-    coping.translate(mx, wy + 0.94, mz);
+    coping.translate(mx, wy + 0.98, mz);
     stoneGeos.push(coping);
+
+    // Periodic stepped ashlar buttress piers reinforcing the perimeter wall
+    if (i % 8 === 0) {
+      const pier = new THREE.BoxGeometry(1.12, 1.52, 1.12);
+      pier.rotateY(yaw);
+      pier.translate(mx, wy + 0.68, mz);
+      stoneGeos.push(pier);
+
+      const pierCap = new THREE.BoxGeometry(1.28, 0.2, 1.28);
+      pierCap.rotateY(yaw);
+      pierCap.translate(mx, wy + 1.5, mz);
+      stoneGeos.push(pierCap);
+
+      const pierSnow = new THREE.SphereGeometry(0.62, 7, 5, 0, Math.PI * 2, 0, Math.PI * 0.54);
+      pierSnow.scale(1.05, 0.26, 1.05);
+      pierSnow.translate(mx, wy + 1.6, mz);
+      snowGeos.push(pierSnow);
+    }
 
     if (i % 2 === 0) {
       const sCap = new THREE.SphereGeometry(0.46, 7, 5, 0, Math.PI * 2, 0, Math.PI * 0.56);
@@ -1227,8 +1342,11 @@ export function buildOuterSanctuary(
   }
   rimStones.instanceMatrix.needsUpdate = true;
   rimStones.computeBoundingSphere();
+  rimStones.castShadow = true;
+  rimStones.receiveShadow = true;
   rimSnow.instanceMatrix.needsUpdate = true;
   rimSnow.computeBoundingSphere();
+  rimSnow.receiveShadow = true;
   group.add(rimStones);
   group.add(rimSnow);
 
@@ -1342,12 +1460,12 @@ export function buildOuterSanctuary(
   haloPoints.push({ pos: [fpX, fpY + 0.65, fpZ], size: 2.95, phase: 1.75 });
 
   // ============================================================================
-  // 7. SNOW-DUSTED ANCIENT WOODLAND STONE RUIN ARCHES ((18, -74) & (-24, -76))
+  // 7. SNOW-DUSTED ANCIENT WOODLAND STONE RUIN ARCHES & NORTHERN MONOLITH OVERLOOK
   // ============================================================================
   [
     { x: 18.0, z: -74.0, yaw: -0.45 },
     { x: -24.0, z: -76.0, yaw: 0.52 },
-  ].forEach(({ x, z, yaw }) => {
+  ].forEach(({ x, z, yaw }, archIdx) => {
     const ry = groundOuterY(x, z);
     const cosR = Math.cos(yaw);
     const sinR = Math.sin(yaw);
@@ -1357,32 +1475,104 @@ export function buildOuterSanctuary(
       z - lx * sinR + lz * cosR,
     ];
     [-1.85, 1.85].forEach((px) => {
-      const col = new THREE.BoxGeometry(0.95, 4.4, 0.95);
+      const plinth = new THREE.BoxGeometry(1.38, 0.56, 1.38);
+      plinth.rotateY(yaw);
+      plinth.translate(...rw(px, 0.24, 0));
+      stoneGeos.push(plinth);
+
+      const col = new THREE.BoxGeometry(0.98, 4.35, 0.98);
       col.rotateY(yaw);
-      col.translate(...rw(px, 2.1, 0));
+      col.translate(...rw(px, 2.32, 0));
       stoneGeos.push(col);
+
+      const capital = new THREE.BoxGeometry(1.28, 0.34, 1.28);
+      capital.rotateY(yaw);
+      capital.translate(...rw(px, 4.35, 0));
+      stoneGeos.push(capital);
     });
-    const rArch = new THREE.TorusGeometry(1.85, 0.34, 6, 16, Math.PI);
+    const rArch = new THREE.TorusGeometry(1.85, 0.36, 7, 18, Math.PI);
     rArch.rotateY(yaw);
-    rArch.translate(...rw(0, 4.1, 0));
+    rArch.translate(...rw(0, 4.35, 0));
     stoneGeos.push(rArch);
-    const archSnow = new THREE.SphereGeometry(1.05, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.52);
-    archSnow.scale(1.65, 0.28, 0.65);
+
+    // Carved keystone block crowning the ruin arch
+    const keystone = new THREE.BoxGeometry(0.54, 0.95, 0.86);
+    keystone.rotateY(yaw);
+    keystone.translate(...rw(0, 6.24, 0));
+    stoneGeos.push(keystone);
+
+    // Fallen mossy ashlar rubble blocks around base of ruins
+    for (let rb = 0; rb < 5; rb++) {
+      const rAng = rb * 1.25 + archIdx * 0.9;
+      const rDist = 2.6 + (rb % 3) * 0.85;
+      const rub = new THREE.BoxGeometry(0.65 + (rb % 2) * 0.3, 0.42, 0.52);
+      rub.rotateY(rAng);
+      rub.rotateZ((rb % 2 === 0 ? 1 : -1) * 0.14);
+      rub.translate(...rw(Math.cos(rAng) * rDist, 0.18, Math.sin(rAng) * rDist));
+      stoneGeos.push(rub);
+    }
+
+    const archSnow = new THREE.SphereGeometry(1.08, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.52);
+    archSnow.scale(1.68, 0.28, 0.68);
     archSnow.rotateY(yaw);
-    archSnow.translate(...rw(0, 5.95, 0));
+    archSnow.translate(...rw(0, 6.32, 0));
     snowGeos.push(archSnow);
   });
 
-  // Merge static batches by material
+  // Northern Standing-Stone Overlook Dais & Monolith Circle at North Avenue Terminus (z = -122)
+  const ovX = walkwayCenterX(-122.0);
+  const ovZ = -122.0;
+  const ovY = groundOuterY(ovX, ovZ);
+  const ovDaisA = new THREE.CylinderGeometry(5.1, 5.45, 0.24, 16);
+  ovDaisA.translate(ovX, ovY + 0.08, ovZ);
+  stoneGeos.push(ovDaisA);
+  const ovDaisB = new THREE.CylinderGeometry(4.4, 4.55, 0.14, 16);
+  ovDaisB.translate(ovX, ovY + 0.24, ovZ);
+  pavingGeos.push(ovDaisB);
+
+  for (let m = 0; m < 7; m++) {
+    // Open southern arc so the North Avenue enters cleanly
+    const a = THREE.MathUtils.lerp(Math.PI * 0.78, Math.PI * 2.22, m / 6);
+    const mx = ovX + Math.cos(a) * 4.55;
+    const mz = ovZ + Math.sin(a) * 4.55;
+    const mh = 2.6 + (m % 3) * 0.95;
+    const mono = new THREE.CylinderGeometry(0.32, 0.56, mh, 6);
+    mono.scale(1.25, 1.0, 0.72);
+    mono.rotateY(-a + Math.PI / 2);
+    mono.rotateZ(((m % 2) - 0.5) * 0.09);
+    mono.translate(mx, ovY + mh * 0.48, mz);
+    stoneGeos.push(mono);
+
+    const mSnow = new THREE.SphereGeometry(0.36, 6, 4, 0, Math.PI * 2, 0, Math.PI * 0.55);
+    mSnow.scale(1.15, 0.36, 0.72);
+    mSnow.rotateY(-a + Math.PI / 2);
+    mSnow.translate(mx, ovY + mh * 0.96, mz);
+    snowGeos.push(mSnow);
+  }
+  // Twin flanking overlook lantern plinths welcoming travelers to the mountain vista
+  [-2.6, 2.6].forEach((ox, oIdx) => {
+    const lx = ovX + ox;
+    const lz = ovZ + 4.35;
+    const ly = groundOuterY(lx, lz);
+    const plinth = new THREE.BoxGeometry(0.76, 1.25, 0.76);
+    plinth.translate(lx, ly + 0.62, lz);
+    stoneGeos.push(plinth);
+    addCagedLantern(lx, ly + 1.56, lz, 1.12);
+    haloPoints.push({ pos: [lx, ly + 1.56, lz], size: 2.55, phase: 1.9 + oIdx * 2.1 });
+  });
+
+  // Merge static batches by material (with shadow casting on exterior stonework & metalwork)
   const mergedStone = safeMerge(stoneGeos);
   if (mergedStone) {
     const m = new THREE.Mesh(mergedStone, stoneWallMat);
+    m.castShadow = true;
     m.receiveShadow = true;
     group.add(m);
   }
   const mergedPaving = safeMerge(pavingGeos);
   if (mergedPaving) {
     const pm = new THREE.Mesh(mergedPaving, outerPavingMat);
+    pm.castShadow = true;
     pm.receiveShadow = true;
     group.add(pm);
   }
@@ -1394,11 +1584,21 @@ export function buildOuterSanctuary(
     group.add(tm);
   }
   const mergedCopper = safeMerge(copperGeos);
-  if (mergedCopper) group.add(new THREE.Mesh(mergedCopper, verdigrisCopperMat));
+  if (mergedCopper) {
+    const cm = new THREE.Mesh(mergedCopper, verdigrisCopperMat);
+    cm.castShadow = true;
+    cm.receiveShadow = true;
+    group.add(cm);
+  }
   const mergedIce = safeMerge(iceGeos);
   if (mergedIce) group.add(new THREE.Mesh(mergedIce, iceMat));
   const mergedIron = safeMerge(ironGeos);
-  if (mergedIron) group.add(new THREE.Mesh(mergedIron, ironMat));
+  if (mergedIron) {
+    const im = new THREE.Mesh(mergedIron, ironMat);
+    im.castShadow = true;
+    im.receiveShadow = true;
+    group.add(im);
+  }
   const mergedBrass = safeMerge(brassGeos);
   if (mergedBrass) group.add(new THREE.Mesh(mergedBrass, brassMat));
   const mergedGlow = safeMerge(glowGeos);
@@ -1587,57 +1787,10 @@ export function buildOuterSanctuary(
   group.add(outShroomCaps);
 
   // ============================================================================
-  // 9. DISTANT 5x MISTY MIDNIGHT ALPINE MOUNTAIN RIDGE RING (r = 250..340)
+  // 9. DISTANT EERIE PROCEDURAL ALPINE MOUNTAIN RANGE RING (r = 188..535)
   // ============================================================================
-  const ridgeSegs = 128;
-  const ridgeInnerR = 250.0;
-  const ridgeOuterR = 340.0;
-  const ridgePos: number[] = [];
-  const ridgeCols: number[] = [];
-  const ridgeIdx: number[] = [];
-  const cRidgeLow = new THREE.Color('#141c24');
-  const cRidgePeak = new THREE.Color('#748ca3');
-
-  for (let i = 0; i <= ridgeSegs; i++) {
-    const a = (i / ridgeSegs) * Math.PI * 2;
-    const ca = Math.cos(a);
-    const sa = Math.sin(a);
-    const peakH =
-      26.0 +
-      Math.sin(a * 5.0 + 0.4) * 11.5 +
-      Math.cos(a * 11.0 - 0.7) * 6.8 +
-      Math.sin(a * 23.0) * 3.4;
-
-    ridgePos.push(ca * ridgeInnerR, 1.5, sa * ridgeInnerR);
-    ridgeCols.push(cRidgeLow.r, cRidgeLow.g, cRidgeLow.b);
-
-    ridgePos.push(ca * ((ridgeInnerR + ridgeOuterR) * 0.5), peakH, sa * ((ridgeInnerR + ridgeOuterR) * 0.5));
-    cTmp.copy(cRidgeLow).lerp(cRidgePeak, THREE.MathUtils.clamp((peakH - 14.0) / 30.0, 0.25, 0.9));
-    ridgeCols.push(cTmp.r, cTmp.g, cTmp.b);
-
-    ridgePos.push(ca * ridgeOuterR, -6.5, sa * ridgeOuterR);
-    ridgeCols.push(cRidgeLow.r, cRidgeLow.g, cRidgeLow.b);
-  }
-  for (let i = 0; i < ridgeSegs; i++) {
-    const b0 = i * 3;
-    const b1 = (i + 1) * 3;
-    ridgeIdx.push(b0, b0 + 1, b1);
-    ridgeIdx.push(b0 + 1, b1 + 1, b1);
-    ridgeIdx.push(b0 + 1, b0 + 2, b1 + 1);
-    ridgeIdx.push(b0 + 2, b1 + 2, b1 + 1);
-  }
-  const ridgeGeo = new THREE.BufferGeometry();
-  ridgeGeo.setAttribute('position', new THREE.Float32BufferAttribute(ridgePos, 3));
-  ridgeGeo.setAttribute('color', new THREE.Float32BufferAttribute(ridgeCols, 3));
-  ridgeGeo.setIndex(ridgeIdx);
-  ridgeGeo.computeVertexNormals();
-  const ridgeMat = new THREE.MeshStandardMaterial({
-    vertexColors: true,
-    roughness: 0.96,
-    metalness: 0.0,
-    envMapIntensity: 0.08,
-  });
-  group.add(new THREE.Mesh(ridgeGeo, ridgeMat));
+  const mountainRange = buildAlpineMountainRange(textures, groundOuterY);
+  group.add(mountainRange.group);
 
   group.traverse((obj) => {
     if (obj.userData.dynamicAnim) return;
@@ -1655,6 +1808,7 @@ export function buildOuterSanctuary(
       tarnUniforms.uNight.value = nightFactor;
       streamUniforms.uTime.value = elapsed;
       streamUniforms.uNight.value = nightFactor;
+      mountainRange.update(elapsed, nightFactor);
       tarnMat.emissiveIntensity = 0.08 + nightFactor * 0.34;
       streamMat.emissiveIntensity = 0.08 + nightFactor * 0.3;
       outShroomCapMat.emissiveIntensity = 0.25 + nightFactor * 1.15 + Math.sin(elapsed * 1.65) * 0.09;

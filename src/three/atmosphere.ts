@@ -38,13 +38,13 @@ interface Ripple {
 }
 
 const KEYFRAMES = [
-  { h: 0, skyTop: '#060a14', horizon: '#0d1522', sun: '#7390cf', sunInt: 0.62, hemiSky: '#3b4e7d', hemiGround: '#111512', hemiInt: 0.44, glowInt: 2.25, beam: 0.16, night: 1.0 },
-  { h: 5.5, skyTop: '#161b2e', horizon: '#362b38', sun: '#ff9666', sunInt: 1.25, hemiSky: '#6e668a', hemiGround: '#1b1714', hemiInt: 0.48, glowInt: 1.25, beam: 0.28, night: 0.5 },
-  { h: 7.5, skyTop: '#294359', horizon: '#756f6a', sun: '#ffd39d', sunInt: 2.05, hemiSky: '#8bb0cf', hemiGround: '#2b241c', hemiInt: 0.56, glowInt: 0.28, beam: 0.36, night: 0.1 },
-  { h: 12.5, skyTop: '#33536b', horizon: '#7e8c89', sun: '#fff7e8', sunInt: 2.3, hemiSky: '#a8cbe0', hemiGround: '#322d24', hemiInt: 0.62, glowInt: 0.12, beam: 0.2, night: 0.0 },
-  { h: 17.5, skyTop: '#1e2c3e', horizon: '#5a463c', sun: '#ffaa58', sunInt: 2.1, hemiSky: '#7d92b0', hemiGround: '#241d16', hemiInt: 0.52, glowInt: 0.92, beam: 0.46, night: 0.35 },
-  { h: 19.75, skyTop: '#0e1526', horizon: '#242136', sun: '#8ea4df', sunInt: 0.85, hemiSky: '#4a5d8a', hemiGround: '#141714', hemiInt: 0.42, glowInt: 1.95, beam: 0.18, night: 0.85 },
-  { h: 24, skyTop: '#060a14', horizon: '#0d1522', sun: '#7390cf', sunInt: 0.62, hemiSky: '#3b4e7d', hemiGround: '#111512', hemiInt: 0.44, glowInt: 2.25, beam: 0.16, night: 1.0 },
+  { h: 0, skyTop: '#060a14', horizon: '#0d1522', sun: '#7390cf', sunInt: 0.68, hemiSky: '#43588c', hemiGround: '#161e26', hemiInt: 0.48, glowInt: 2.25, beam: 0.16, night: 1.0 },
+  { h: 5.5, skyTop: '#161b2e', horizon: '#362b38', sun: '#ff9666', sunInt: 1.25, hemiSky: '#6e668a', hemiGround: '#1e1b18', hemiInt: 0.5, glowInt: 1.25, beam: 0.28, night: 0.5 },
+  { h: 7.5, skyTop: '#294359', horizon: '#756f6a', sun: '#ffd39d', sunInt: 2.05, hemiSky: '#8bb0cf', hemiGround: '#2b261e', hemiInt: 0.58, glowInt: 0.28, beam: 0.36, night: 0.1 },
+  { h: 12.5, skyTop: '#33536b', horizon: '#7e8c89', sun: '#fff7e8', sunInt: 2.3, hemiSky: '#a8cbe0', hemiGround: '#343028', hemiInt: 0.64, glowInt: 0.12, beam: 0.2, night: 0.0 },
+  { h: 17.5, skyTop: '#1e2c3e', horizon: '#5a463c', sun: '#ffaa58', sunInt: 2.1, hemiSky: '#7d92b0', hemiGround: '#26201a', hemiInt: 0.54, glowInt: 0.92, beam: 0.46, night: 0.35 },
+  { h: 19.75, skyTop: '#0e1526', horizon: '#242136', sun: '#8ea4df', sunInt: 0.88, hemiSky: '#4f6494', hemiGround: '#181e26', hemiInt: 0.46, glowInt: 1.95, beam: 0.18, night: 0.85 },
+  { h: 24, skyTop: '#060a14', horizon: '#0d1522', sun: '#7390cf', sunInt: 0.68, hemiSky: '#43588c', hemiGround: '#161e26', hemiInt: 0.48, glowInt: 2.25, beam: 0.16, night: 1.0 },
 ];
 
 const _cA = new THREE.Color();
@@ -304,12 +304,12 @@ export function createAtmosphereController(
       }
     `,
   });
-  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(260, 40, 24), skyMat);
+  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(840, 44, 28), skyMat);
   skyDome.name = 'SkyDome';
   scene.add(skyDome);
 
-  // 1b. Crisp 3D Twinkling Constellation Stars (Expanded shell 210..240)
-  const STAR_COUNT = 520;
+  // 1b. Crisp 3D Twinkling Constellation Stars (Expanded shell 680..770)
+  const STAR_COUNT = 640;
   const starPositions = new Float32Array(STAR_COUNT * 3);
   const starColors = new Float32Array(STAR_COUNT * 3);
   const starSizes = new Float32Array(STAR_COUNT);
@@ -323,7 +323,7 @@ export function createAtmosphereController(
   for (let i = 0; i < STAR_COUNT; i++) {
     const theta = Math.random() * Math.PI * 2;
     const phi = Math.acos(0.14 + Math.random() * 0.86);
-    const rad = 210.0 + Math.random() * 30.0;
+    const rad = 680.0 + Math.random() * 90.0;
     starPositions[i * 3] = rad * Math.sin(phi) * Math.cos(theta);
     starPositions[i * 3 + 1] = rad * Math.cos(phi);
     starPositions[i * 3 + 2] = rad * Math.sin(phi) * Math.sin(theta);
@@ -365,7 +365,7 @@ export function createAtmosphereController(
         vColor = aColor;
         vTwinkle = 0.62 + 0.38 * sin(uTime * (1.4 + mod(aPhase, 2.2)) + aPhase * 7.0);
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        gl_PointSize = clamp(aSize * uPixelRatio * (340.0 / max(-mv.z, 1.0)), 1.6, 24.0);
+        gl_PointSize = clamp(aSize * uPixelRatio * (980.0 / max(-mv.z, 1.0)), 1.6, 24.0);
         gl_Position = projectionMatrix * mv;
       }
     `,
@@ -388,26 +388,26 @@ export function createAtmosphereController(
   starPoints.frustumCulled = false;
   scene.add(starPoints);
 
-  const fog = new THREE.FogExp2('#3d322c', 0.0052);
+  const fog = new THREE.FogExp2('#3d322c', 0.0028);
   scene.fog = fog;
   scene.background = skyUniforms.uHorizonColor.value.clone();
 
-  // 2. Balanced Conservatory Lighting Rig (Scaled for 2x Conservatory & 2.5x Terrarium)
+  // 2. Balanced Conservatory Lighting Rig (Expanded Sanctuary Shadow Frustum)
   const sunLight = new THREE.DirectionalLight('#ffaa58', 2.1);
-  sunLight.position.set(22.0, 24.0, 18.0);
+  sunLight.position.set(42.0, 48.0, 34.0);
   sunLight.castShadow = !isSoftwareGl;
   const shadowRes = isSoftwareGl ? 1024 : 2048;
   sunLight.shadow.mapSize.set(shadowRes, shadowRes);
   sunLight.shadow.camera.near = 2.0;
-  sunLight.shadow.camera.far = 96.0;
-  const d = 22.0;
+  sunLight.shadow.camera.far = 220.0;
+  const d = 76.0;
   sunLight.shadow.camera.left = -d;
   sunLight.shadow.camera.right = d;
   sunLight.shadow.camera.top = d;
   sunLight.shadow.camera.bottom = -d;
-  sunLight.shadow.bias = -0.0004;
-  sunLight.shadow.normalBias = 0.032;
-  sunLight.shadow.radius = 2.6;
+  sunLight.shadow.bias = -0.0005;
+  sunLight.shadow.normalBias = 0.045;
+  sunLight.shadow.radius = 2.8;
   scene.add(sunLight);
 
   const hemiLight = new THREE.HemisphereLight('#7d92b0', '#241d16', 0.54);
@@ -441,12 +441,12 @@ export function createAtmosphereController(
   portalLight.position.set(0, 2.4, -24.5);
   scene.add(portalLight);
 
-  const gladeLanternLight = new THREE.PointLight('#ffb05c', 1.05, 36.0, 1.25);
-  gladeLanternLight.position.set(0, 1.8, -42.0);
+  const gladeLanternLight = new THREE.PointLight('#ffb05c', 1.15, 48.0, 1.2);
+  gladeLanternLight.position.set(0, 2.2, -44.0);
   scene.add(gladeLanternLight);
 
-  const tarnLanternLight = new THREE.PointLight('#ffba6b', 0.95, 34.0, 1.25);
-  tarnLanternLight.position.set(28.5, 1.2, -28.0);
+  const tarnLanternLight = new THREE.PointLight('#ffba6b', 1.05, 44.0, 1.2);
+  tarnLanternLight.position.set(28.5, 1.6, -28.0);
   scene.add(tarnLanternLight);
 
   const tardisPoolGlow = new THREE.PointLight('#52d1b2', 0.65, 11.5, 1.5);
@@ -542,7 +542,7 @@ export function createAtmosphereController(
     const rad = inside
       ? Math.sqrt(Math.random()) * (VESSEL_INNER_RADIUS * 0.88)
       : outerForest
-        ? 25.0 + Math.random() * 52.0
+        ? 25.0 + Math.random() * 82.0
         : 8.6 + Math.random() * 11.4;
     const ang = Math.random() * Math.PI * 2;
     const x = nearTarn ? TARN_CENTER_X + Math.cos(ang) * (2.5 + Math.random() * 11.5) : Math.cos(ang) * rad;
@@ -750,14 +750,14 @@ export function createAtmosphereController(
     r.mesh.visible = true;
   }
 
-  // 7. GPU-Driven Outer Light Snowfall (Pre-allocated 960 flakes across 5x expanded woods, 0 CPU cost)
-  const SNOW_COUNT = 960;
+  // 7. GPU-Driven Outer Light Snowfall (Pre-allocated 1150 flakes across expanded woods, 0 CPU cost)
+  const SNOW_COUNT = 1150;
   const snowPositions = new Float32Array(SNOW_COUNT * 3);
   const snowParams = new Float32Array(SNOW_COUNT * 4);
 
   for (let i = 0; i < SNOW_COUNT; i++) {
     const a = Math.random() * Math.PI * 2;
-    const r = 23.0 + Math.sqrt(Math.random()) * 62.0;
+    const r = 23.0 + Math.sqrt(Math.random()) * 92.0;
     snowPositions[i * 3] = Math.cos(a) * r;
     snowPositions[i * 3 + 1] = -3.6 + Math.random() * 25.0;
     snowPositions[i * 3 + 2] = Math.sin(a) * r;
@@ -887,6 +887,8 @@ export function createAtmosphereController(
     hemiLight.intensity = THREE.MathUtils.lerp(k0.hemiInt, k1.hemiInt, t);
 
     const nightFactor = THREE.MathUtils.lerp(k0.night, k1.night, t);
+    // Thicken atmospheric haze slightly at night so distant alpine ranges feel eerier and deeper
+    fog.density = 0.0022 + nightFactor * 0.0011;
     skyUniforms.uNightFactor.value = nightFactor;
     nightStarVisibility = THREE.MathUtils.smoothstep(nightFactor, 0.06, 0.58);
     starUniforms.uVisibility.value = nightStarVisibility;
@@ -921,7 +923,7 @@ export function createAtmosphereController(
       : THREE.MathUtils.clamp(Math.sin(dayAngle) * 1.05 + 0.18, 0.16, Math.PI * 0.44);
     const azimuth = isNight ? -0.9 : (h - 12) * 0.24;
 
-    const dist = 36.0;
+    const dist = 74.0;
     _sunPos.set(
       Math.sin(azimuth) * Math.cos(elev) * dist,
       Math.sin(elev) * dist,

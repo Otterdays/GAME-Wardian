@@ -503,8 +503,9 @@ function attachWindSwayShader(
 function isClearedForTree(x: number, z: number): boolean {
   // 1. Inside courtyard stone wall (r = 31.5)
   if (Math.hypot(x, z) < 34.0) return true;
-  // 2. North Flagstone Avenue (z = -22..-112)
-  if (z < -22.0 && z > -114.0 && Math.abs(x - walkwayCenterX(z)) < 5.6) return true;
+  // 2. North Flagstone Avenue & Northern Overlook (z = -22..-130)
+  if (z < -22.0 && z > -130.0 && Math.abs(x - walkwayCenterX(z)) < 5.8) return true;
+  if (Math.hypot(x - walkwayCenterX(-122.0), z + 122.0) < 10.5) return true;
   // 3. Crossroads Plaza (0, -44)
   if (Math.hypot(x - PLAZA_CENTER_X, z - PLAZA_CENTER_Z) < 10.6) return true;
   // 4. West Gazebo Spur & Pavilion (-27, -42)
@@ -550,8 +551,8 @@ export function buildOuterWoodlandTrees(
   const cTmp = new THREE.Color();
   const rng = createRng(84217);
 
-  // 1. Sculpted Multi-Whorl Drooping Norway Spruces (240 trees across r=34..158m)
-  const spruceCount = 240;
+  // 1. Sculpted Multi-Whorl Drooping Norway Spruces (340 trees across r=34..202m into mountain foothills)
+  const spruceCount = 340;
   const spruceTrunkCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(0, 0, 0),
     new THREE.Vector3(0.04, 2.4, -0.03),
@@ -585,10 +586,11 @@ export function buildOuterWoodlandTrees(
   const spruceTints = ['#ffffff', '#eaf3ec', '#dcebe6', '#f4f7f2'];
 
   const spruceBands: [number, number, number][] = [
-    [34.2, 52.0, 1.05],
-    [52.0, 84.0, 1.32],
-    [84.0, 122.0, 1.65],
-    [122.0, 158.0, 1.98],
+    [34.2, 54.0, 1.05],
+    [54.0, 88.0, 1.35],
+    [88.0, 128.0, 1.68],
+    [128.0, 166.0, 2.05],
+    [166.0, 202.0, 2.45],
   ];
 
   for (let i = 0; i < spruceCount; i++) {
@@ -608,9 +610,13 @@ export function buildOuterWoodlandTrees(
   }
   spruceTrunks.instanceMatrix.needsUpdate = true;
   spruceTrunks.computeBoundingSphere();
+  spruceTrunks.castShadow = true;
+  spruceTrunks.receiveShadow = true;
   spruceCrowns.instanceMatrix.needsUpdate = true;
   if (spruceCrowns.instanceColor) spruceCrowns.instanceColor.needsUpdate = true;
   spruceCrowns.computeBoundingSphere();
+  spruceCrowns.castShadow = true;
+  spruceCrowns.receiveShadow = true;
   group.add(spruceTrunks);
   group.add(spruceCrowns);
 
@@ -649,6 +655,8 @@ export function buildOuterWoodlandTrees(
   [pineTrunksA, pineCrownsA, pineTrunksB, pineCrownsB].forEach((m) => {
     m.instanceMatrix.needsUpdate = true;
     m.computeBoundingSphere();
+    m.castShadow = true;
+    m.receiveShadow = true;
     group.add(m);
   });
 
@@ -703,6 +711,8 @@ export function buildOuterWoodlandTrees(
   [birchTrunksA, birchTuftsA, birchTrunksB, birchTuftsB].forEach((m) => {
     m.instanceMatrix.needsUpdate = true;
     m.computeBoundingSphere();
+    m.castShadow = true;
+    m.receiveShadow = true;
     group.add(m);
   });
 
