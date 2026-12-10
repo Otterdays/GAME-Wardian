@@ -5,20 +5,30 @@ import {
   DEFAULT_VISUAL_SETTINGS,
   type AtmosphereState,
   type CameraPreset,
+  type CameraTelemetry,
   type SpecimenData,
   type SpecimenType,
   type ToolMode,
   type VisualSettings,
 } from '../types/terrarium';
 import { createAtmosphereController, type AtmosphereController } from './atmosphere';
+import { createPostProcessPipeline, type PostProcessPipeline } from './postProcess';
+import { ConservatorySoundscape } from './soundscape';
 import {
   createSpecimenGroup,
   createSpecimenMaterialLibrary,
   disposeSpecimenGroup,
   type SpecimenMaterialLibrary,
 } from './specimens';
-import { buildTerrainAssembly, clampToVessel, groundHeightAt, type TerrainAssembly } from './terrain';
-import { groundOuterY } from './outerSanctuary';
+import {
+  buildTerrainAssembly,
+  clampToVessel,
+  groundHeightAt,
+  POOL_CENTER_X,
+  POOL_CENTER_Z,
+  type TerrainAssembly,
+} from './terrain';
+import { groundOuterY, TARN_CENTER_X, TARN_CENTER_Z } from './outerSanctuary';
 import { createProceduralTextures, type ProceduralTextureSet } from './textures';
 import { buildWardianVessel, type VesselAssembly } from './vessel';
 
@@ -42,7 +52,28 @@ const CAMERA_PRESETS: Record<CameraPreset, { pos: [number, number, number]; targ
   macro: { pos: [3.2, 2.1, 3.4], target: [0.45, 1.25, 0.9] },
   side: { pos: [15.8, 4.4, 0.6], target: [0, 2.8, 0] },
   grounds: { pos: [58.0, 26.0, 56.0], target: [4.0, 2.0, -34.0] },
+  plaza: { pos: [12.5, 4.2, -31.5], target: [0.0, -1.8, -44.0] },
+  tarn: { pos: [21.5, 4.6, -15.5], target: [37.0, -2.5, -28.0] },
+  overlook: { pos: [8.5, 6.5, -104.0], target: [0.0, 2.2, -135.0] },
+  tower: { pos: [-38.0, 21.0, -52.0], target: [-64.0, 10.5, -78.0] },
 };
+
+function classifyRegion(x: number, z: number, isInside: boolean): string {
+  if (isInside) return 'Wardian Glen';
+  const r = Math.hypot(x, z);
+  if (r < 23.5) return 'Conservatory Floor';
+  if (Math.hypot(x, z + 44.0) < 11.5) return 'Crossroads Plaza';
+  if (Math.hypot(x + 27.0, z + 42.0) < 9.5) return 'Winter Gazebo';
+  if (Math.hypot(x - TARN_CENTER_X, z - TARN_CENTER_Z) < 15.0) return 'Moonlit Tarn';
+  if (Math.hypot(x - 20.0, z + 37.0) < 8.0) return 'Stream Footbridge';
+  if (Math.hypot(x, z + 122.0) < 16.0) return 'Northern Overlook';
+  if (Math.hypot(x + 64.0, z + 78.0) < 22.0) return 'Astronomy Watchtower';
+  if (Math.hypot(x + 56.0, z - 36.0) < 18.0) return 'Whispering Rune Circle';
+  if (Math.abs(x) < 10.0 && z > 24.0 && z < 92.0) return 'Southern Estate Gate';
+  if (Math.abs(x) < 10.0 && z < -22.0 && z > -126.0) return 'North Flagstone Avenue';
+  if (r > 135.0) return 'Alpine Foothills';
+  return 'Enchanted Woodland';
+}
 
 const MENU_CAMERA = { pos: [13.8, 8.8, 16.4] as [number, number, number], target: [-2.8, 2.9, 0] as [number, number, number] };
 
@@ -53,6 +84,8 @@ export interface TerrariumCallbacks {
   onHoverTerrain: (coords: { x: number; z: number } | null) => void;
   onInsideStateChange?: (inside: boolean) => void;
   onZoomChange?: (normalizedZoom: number) => void;
+  onTelemetryChange?: (telemetry: CameraTelemetry) => void;
+  onTimeOfDayTick?: (timeOfDay: number) => void;
 }
 
 interface ManagedSpecimen {
@@ -150,6 +183,8 @@ export class TerrariumEngine {
   private terrain: TerrainAssembly;
   private vessel: VesselAssembly;
   private atmosphere: AtmosphereController;
+  private postProcess: PostProcessPipeline;
+  private soundscape = new ConservatorySoundscape();
   private envRT: THREE.WebGLRenderTarget;
 
   private specimenMap = new Map<string, ManagedSpecimen>();
@@ -182,6 +217,7 @@ export class TerrariumEngine {
     mist: 0.42,
     rain: 0.24,
     soundEnabled: false,
+    autoCycleTime: false,
   };
   private visualSettings: VisualSettings = { ...DEFAULT_VISUAL_SETTINGS };
   private windPhase = 0;
@@ -192,6 +228,10 @@ export class TerrariumEngine {
   private keysDown = new Set<string>();
   private lastReportedZoom = -1;
   private lastZoomEmitTime = 0;
+  private lastTelemetryEmitTime = 0;
+  private lastSoundUpdateTime = 0;
+  private lastCycleShadowTime = 0;
+  private lastCycleEmitTime = 0;
   private clock = new THREE.Clock();
   private frameId = 0;
   private disposed = false;
@@ -306,6 +346,11 @@ export class TerrariumEngine {
     this.scene.add(this.placementRing);
 
     this.nightFactor = this.atmosphere.updateLighting(this.atmosphereState.timeOfDay);
+    this.postProcess = createPostProcessPipeline(this.renderer, this.scene, this.camera, this.isSoftwareGl);
+    this.postProcess.setSize(width, height, this.getTargetPixelRatio());
+    this.postProcess.setEnabled(this.visualSettings.bloom);
+    this.postProcess.setBloomStrength(this.visualSettings.bloomStrength);
+    this.postProcess.setNightFactor(this.nightFactor);
 
     if (!this.isSoftwareGl) {
       this.renderer.compile(this.scene, this.camera);
@@ -385,6 +430,7 @@ export class TerrariumEngine {
     this.renderer.setPixelRatio(pr);
     this.atmosphere.setPixelRatio(pr);
     this.vessel.setPixelRatio(pr);
+    this.postProcess.setSize(width, height, pr);
   };
 
   private updateNdc(e: PointerEvent) {
@@ -545,10 +591,12 @@ export class TerrariumEngine {
       const pt = this.raycastTerrain(e);
       if (pt) {
         const clamped = clampToVessel(pt.x, pt.z, 0.32);
+        this.soundscape.playPlant(this.toolMode);
         this.callbacks.onPlaceSpecimen(this.toolMode, this.activeVariant, clamped.x, clamped.z);
       }
     } else {
       const hitId = this.raycastSpecimen(e);
+      if (hitId) this.soundscape.playSelect();
       this.callbacks.onSelectSpecimen(hitId);
     }
   };
@@ -619,9 +667,7 @@ export class TerrariumEngine {
 
   public triggerMistBurst() {
     this.mistBurstBoost = 0.72;
-    if (this.atmosphereState.soundEnabled) {
-      this.atmosphere.playMistSpritz();
-    }
+    this.soundscape.playSpritz();
   }
 
   public setToolMode(mode: ToolMode, variant: number) {
@@ -708,10 +754,11 @@ export class TerrariumEngine {
     this.atmosphereState = { ...next };
     if (sunChanged) {
       this.nightFactor = this.atmosphere.updateLighting(next.timeOfDay);
+      this.postProcess.setNightFactor(this.nightFactor);
       this.shadowsDirty = true;
     }
     this.vessel.setGlassCondensation(next.mist, next.rain);
-    this.atmosphere.setSoundEnabled(next.soundEnabled, next.rain);
+    this.soundscape.setEnabled(next.soundEnabled);
   }
 
   public setVisualSettings(next: VisualSettings) {
@@ -719,9 +766,16 @@ export class TerrariumEngine {
     this.renderer.toneMappingExposure = next.exposure;
 
     const pr = this.getTargetPixelRatio();
-    this.renderer.setPixelRatio(pr);
-    this.atmosphere.setPixelRatio(pr);
-    this.vessel.setPixelRatio(pr);
+    if (Math.abs(pr - this.renderer.getPixelRatio()) > 0.001) {
+      const width = this.container.clientWidth || window.innerWidth;
+      const height = this.container.clientHeight || window.innerHeight;
+      this.renderer.setPixelRatio(pr);
+      this.atmosphere.setPixelRatio(pr);
+      this.vessel.setPixelRatio(pr);
+      this.postProcess.setSize(width, height, pr);
+    }
+    this.postProcess.setEnabled(next.bloom);
+    this.postProcess.setBloomStrength(next.bloomStrength);
 
     const shadowsOn = !this.isSoftwareGl && next.shadows;
     if (this.renderer.shadowMap.enabled !== shadowsOn) {
@@ -731,6 +785,8 @@ export class TerrariumEngine {
 
     this.atmosphere.setVisualSettings(next);
     this.vessel.setGlassSheen(next.glassSheen);
+    this.vessel.setAuroraVisible(next.aurora);
+    this.vessel.setWildlifeVisible(next.wildlife);
   }
 
   public setGlassVisible(visible: boolean) {
@@ -745,6 +801,7 @@ export class TerrariumEngine {
     _camGoalPos.set(...cfg.pos);
     _camGoalTarget.set(...cfg.target);
     this.activeCameraTransition = true;
+    this.soundscape.playCameraWhoosh();
   }
 
   public zoomBy(scale: number) {
@@ -774,7 +831,7 @@ export class TerrariumEngine {
   }
 
   public captureSnapshot(): string {
-    this.renderer.render(this.scene, this.camera);
+    this.postProcess.render();
     return this.renderer.domElement.toDataURL('image/png');
   }
 
@@ -910,6 +967,20 @@ export class TerrariumEngine {
       }
 
       this.windPhase += dt * (0.2 + this.visualSettings.windSway * 0.8);
+      if (this.atmosphereState.autoCycleTime && !this.menuMode) {
+        this.atmosphereState.timeOfDay = (this.atmosphereState.timeOfDay + dt * 0.28) % 24;
+        this.nightFactor = this.atmosphere.updateLighting(this.atmosphereState.timeOfDay);
+        this.postProcess.setNightFactor(this.nightFactor);
+        if (elapsed - this.lastCycleShadowTime > 0.35) {
+          this.lastCycleShadowTime = elapsed;
+          this.shadowsDirty = true;
+        }
+        if (elapsed - this.lastCycleEmitTime > 0.25) {
+          this.lastCycleEmitTime = elapsed;
+          this.callbacks.onTimeOfDayTick?.(this.atmosphereState.timeOfDay);
+        }
+      }
+
       const effectiveMist = Math.min(1, this.atmosphereState.mist + this.mistBurstBoost);
       const targetWet = Math.min(1, this.atmosphereState.rain * 0.95 + effectiveMist * 0.45);
       this.wetnessCurrent = THREE.MathUtils.damp(this.wetnessCurrent, targetWet, 2.5, dt);
@@ -919,9 +990,47 @@ export class TerrariumEngine {
         this.atmosphereState.rain,
         this.wetnessCurrent,
         this.visualSettings.windSway,
+        this.nightFactor,
       );
       this.terrain.updateWater(elapsed, this.atmosphereState.rain, this.nightFactor);
-      this.vessel.updateConservatory(elapsed, this.windPhase, this.visualSettings.windSway, this.nightFactor);
+      this.vessel.updateConservatory(elapsed, dt, this.windPhase, this.visualSettings.windSway, this.nightFactor);
+
+      if (elapsed - this.lastSoundUpdateTime > 0.08) {
+        this.lastSoundUpdateTime = elapsed;
+        const dTarn = Math.hypot(camX - TARN_CENTER_X, camZ - TARN_CENTER_Z);
+        const dStream = Math.hypot(camX - 20.0, camZ + 45.0);
+        const dRune = Math.hypot(camX + 56.0, camZ - 36.0);
+        const tarnProx = 1 - THREE.MathUtils.smoothstep(dTarn, 6.0, 28.0);
+        const streamProx = 1 - THREE.MathUtils.smoothstep(dStream, 4.0, 22.0);
+        const runeProx = 1 - THREE.MathUtils.smoothstep(dRune, 5.0, 22.0);
+        const poolProx = isCamInside
+          ? 0.55
+          : Math.hypot(camX - POOL_CENTER_X, camZ - POOL_CENTER_Z) < 6.0
+            ? 0.35
+            : 0;
+        this.soundscape.update({
+          rain: this.atmosphereState.rain,
+          mist: effectiveMist,
+          nightFactor: this.nightFactor,
+          windSway: this.visualSettings.windSway,
+          isInsideGlass: isCamInside,
+          camDist: camR,
+          nearWater: Math.max(tarnProx, streamProx, runeProx, poolProx),
+        });
+      }
+
+      if (this.callbacks.onTelemetryChange && elapsed - this.lastTelemetryEmitTime > 0.16) {
+        this.lastTelemetryEmitTime = elapsed;
+        this.camera.getWorldDirection(_panForward);
+        const headingDeg = ((THREE.MathUtils.radToDeg(Math.atan2(_panForward.x, -_panForward.z)) % 360) + 360) % 360;
+        this.callbacks.onTelemetryChange({
+          region: classifyRegion(camX, camZ, isCamInside),
+          headingDeg,
+          distance: camR,
+          x: camX,
+          z: camZ,
+        });
+      }
 
       for (const managed of this.specimenMap.values()) {
         if (Math.abs(managed.springScale - managed.data.scale) > 0.002) {
@@ -945,7 +1054,7 @@ export class TerrariumEngine {
         this.shadowsDirty = false;
       }
 
-      this.renderer.render(this.scene, this.camera);
+      this.postProcess.render();
 
       if (this.isSoftwareGl) {
         this.scheduleAfterDraw(tick);
@@ -994,6 +1103,8 @@ export class TerrariumEngine {
     dom.removeEventListener('webglcontextlost', this.onContextLost);
 
     this.controls.dispose();
+    this.soundscape.dispose();
+    this.postProcess.dispose();
     this.atmosphere.dispose();
     this.textures.dispose();
     this.envRT.dispose();
@@ -1003,6 +1114,7 @@ export class TerrariumEngine {
     }
     this.materialLib.dispose();
     if (this.ghostGroup) disposeGenericObject3D(this.ghostGroup);
+    this.vessel.dispose();
     disposeGenericObject3D(this.vessel.root);
     disposeGenericObject3D(this.terrain.group);
     this.selectionRing.geometry.dispose();

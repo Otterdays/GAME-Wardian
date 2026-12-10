@@ -840,6 +840,8 @@ export function createAtmosphereController(
   const audio = new ProceduralRainAudio();
   let nightStarVisibility = 0.35;
   let userStarBrightness = 1.0;
+  let userFogDensity = 1.0;
+  let lastNightFactor = 0.35;
   let interiorBaseInt = 0.85;
   let canopyBaseInt = 0.95;
   let yuleBaseInt = 0.72;
@@ -887,8 +889,9 @@ export function createAtmosphereController(
     hemiLight.intensity = THREE.MathUtils.lerp(k0.hemiInt, k1.hemiInt, t);
 
     const nightFactor = THREE.MathUtils.lerp(k0.night, k1.night, t);
+    lastNightFactor = nightFactor;
     // Thicken atmospheric haze slightly at night so distant alpine ranges feel eerier and deeper
-    fog.density = 0.0022 + nightFactor * 0.0011;
+    fog.density = (0.0022 + nightFactor * 0.0011) * userFogDensity;
     skyUniforms.uNightFactor.value = nightFactor;
     nightStarVisibility = THREE.MathUtils.smoothstep(nightFactor, 0.06, 0.58);
     starUniforms.uVisibility.value = nightStarVisibility;
@@ -1021,6 +1024,8 @@ export function createAtmosphereController(
 
     motePoints.visible = settings.fireflies;
     sunLight.castShadow = !isSoftwareGl && settings.shadows;
+    userFogDensity = THREE.MathUtils.clamp(settings.fogDensity ?? 1.0, 0.2, 2.5);
+    fog.density = (0.0022 + lastNightFactor * 0.0011) * userFogDensity;
   }
 
   function setPixelRatio(pixelRatio: number) {

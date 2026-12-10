@@ -1,8 +1,28 @@
-export type SpecimenType = 'fern' | 'moss' | 'stone' | 'driftwood';
+export type SpecimenType = 'fern' | 'moss' | 'stone' | 'driftwood' | 'mushroom' | 'crystal';
 
 export type ToolMode = 'inspect' | SpecimenType;
 
-export type CameraPreset = 'showcase' | 'inside' | 'canopy' | 'macro' | 'side' | 'grounds';
+export type CameraPreset =
+  | 'showcase'
+  | 'inside'
+  | 'canopy'
+  | 'macro'
+  | 'side'
+  | 'grounds'
+  | 'plaza'
+  | 'tarn'
+  | 'overlook'
+  | 'tower';
+
+export type TerrariumPresetId = 'starter' | 'zen' | 'midnight' | 'crystal' | 'empty';
+
+export interface CameraTelemetry {
+  region: string;
+  headingDeg: number; // 0 = N, 90 = E, 180 = S, 270 = W
+  distance: number;
+  x: number;
+  z: number;
+}
 
 export type RenderQuality = 'balanced' | 'auto' | 'crisp';
 
@@ -15,6 +35,11 @@ export interface VisualSettings {
   fireflies: boolean;
   windSway: number;
   glassSheen: number;
+  bloom: boolean;
+  bloomStrength: number;
+  aurora: boolean;
+  wildlife: boolean;
+  fogDensity: number;
 }
 
 export const DEFAULT_VISUAL_SETTINGS: VisualSettings = {
@@ -26,6 +51,11 @@ export const DEFAULT_VISUAL_SETTINGS: VisualSettings = {
   fireflies: true,
   windSway: 1.0,
   glassSheen: 1.0,
+  bloom: true,
+  bloomStrength: 0.36,
+  aurora: true,
+  wildlife: true,
+  fogDensity: 1.0,
 };
 
 export interface SpecimenData {
@@ -44,6 +74,7 @@ export interface AtmosphereState {
   mist: number; // 0 to 1
   rain: number; // 0 to 1
   soundEnabled: boolean;
+  autoCycleTime?: boolean;
 }
 
 export interface TerrariumPreset {
@@ -58,6 +89,8 @@ export const SPECIMEN_LABELS: Record<SpecimenType, string> = {
   moss: 'Moss',
   stone: 'Stone',
   driftwood: 'Driftwood',
+  mushroom: 'Mushroom',
+  crystal: 'Crystal',
 };
 
 export const VARIANT_NAMES: Record<SpecimenType, [string, string, string]> = {
@@ -65,4 +98,6 @@ export const VARIANT_NAMES: Record<SpecimenType, [string, string, string]> = {
   moss: ['Cushion Mound', 'Pillow Cluster', 'Spore Tufts'],
   stone: ['River Cobble', 'Layered Slate', 'Mossy Boulder'],
   driftwood: ['Arching Root', 'Twisted Bough', 'Weathered Stump'],
+  mushroom: ['Luminous Chanterelle', 'Fairy Ring Caps', 'Amber Shelf Fungi'],
+  crystal: ['Quartz Cluster', 'Emerald Geode', 'Moonstone Spire'],
 };

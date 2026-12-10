@@ -1,15 +1,18 @@
 import { Check, Compass, Eye, Home, Maximize2, Minimize2, Pause, Play, RotateCcw, Volume2, VolumeX, ZoomIn, ZoomOut } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ControlDock, formatTimeLabel, type DockTab } from './components/ControlDock';
+import { ExplorationHud } from './components/ExplorationHud';
 import { MainMenu } from './components/MainMenu';
-import { DEFAULT_ATMOSPHERE, STARTER_SPECIMENS, ZEN_MOSS_GARDEN } from './three/presets';
+import { DEFAULT_ATMOSPHERE, getPresetSpecimens, STARTER_SPECIMENS } from './three/presets';
 import { TerrariumEngine } from './three/TerrariumEngine';
 import {
   DEFAULT_VISUAL_SETTINGS,
   type AtmosphereState,
   type CameraPreset,
+  type CameraTelemetry,
   type SpecimenData,
   type SpecimenType,
+  type TerrariumPresetId,
   type ToolMode,
   type VisualSettings,
 } from './types/terrarium';
@@ -79,6 +82,15 @@ export default function App() {
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [snapshotSaved, setSnapshotSaved] = useState<boolean>(false);
   const [webglError, setWebglError] = useState<boolean>(false);
+  const [photoMode, setPhotoMode] = useState<boolean>(false);
+  const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
+  const [telemetry, setTelemetry] = useState<CameraTelemetry>({
+    region: 'Conservatory',
+    headingDeg: 0,
+    distance: 19.6,
+    x: 12.8,
+    z: 14.8,
+  });
 
   const specimensRef = useRef(specimens);
   specimensRef.current = specimens;
@@ -145,6 +157,12 @@ export default function App() {
         },
         onZoomChange: (normalized) => {
           setZoomLevel(normalized);
+        },
+        onTelemetryChange: (next) => {
+          setTelemetry(next);
+        },
+        onTimeOfDayTick: (timeOfDay) => {
+          setAtmosphere((prev) => ({ ...prev, timeOfDay }));
         },
       });
     } catch {
@@ -279,12 +297,10 @@ export default function App() {
   }, []);
 
   const handleLoadPreset = useCallback(
-    (preset: 'starter' | 'zen' | 'empty') => {
+    (preset: TerrariumPresetId) => {
       setSpecimens((prev) => {
         pushHistory(prev);
-        if (preset === 'starter') return STARTER_SPECIMENS;
-        if (preset === 'zen') return ZEN_MOSS_GARDEN;
-        return [];
+        return getPresetSpecimens(preset);
       });
       setSelectedId(null);
       if (preset === 'empty') {
@@ -297,7 +313,7 @@ export default function App() {
   );
 
   const handleStartBiome = useCallback(
-    (biome: 'starter' | 'zen' | 'empty') => {
+    (biome: TerrariumPresetId) => {
       handleLoadPreset(biome);
       setInMenu(false);
     },
@@ -399,6 +415,10 @@ export default function App() {
         setGlassVisible((v) => !v);
       } else if (e.key === 'm' || e.key === 'M') {
         handleSpritzMist();
+      } else if (e.key === 'p' || e.key === 'P') {
+        setPhotoMode((p) => !p);
+      } else if (e.key === '?') {
+        setShowShortcuts((s) => !s);
       } else if (e.key === '1') {
         handleToolModeChange('inspect');
       } else if (e.key === '2') {
@@ -409,9 +429,19 @@ export default function App() {
         handleToolModeChange('stone');
       } else if (e.key === '5') {
         handleToolModeChange('driftwood');
+      } else if (e.key === '6') {
+        handleToolModeChange('mushroom');
+      } else if (e.key === '7') {
+        handleToolModeChange('crystal');
       } else if (e.key === 'Escape') {
-        setToolMode('inspect');
-        setSelectedId(null);
+        if (showShortcuts) {
+          setShowShortcuts(false);
+        } else if (photoMode) {
+          setPhotoMode(false);
+        } else {
+          setToolMode('inspect');
+          setSelectedId(null);
+        }
       } else if (e.key === '0') {
         handleCameraPreset('showcase');
       } else if ((e.key === 'Backspace' || e.key === 'Delete') && selectedId) {
@@ -427,12 +457,15 @@ export default function App() {
     selectedId,
     isInsideGlass,
     cameraPreset,
+    showShortcuts,
+    photoMode,
     handleDeleteSelected,
     handleRotateSelected,
     handleToolModeChange,
     handleToggleFullscreen,
     handleSpritzMist,
     handleUndo,
+    handleCameraPreset,
   ]);
 
   const humidityPercent = Math.round(32 + atmosphere.mist * 42 + atmosphere.rain * 24);
@@ -455,7 +488,7 @@ export default function App() {
       )}
 
       {/* Subtle Top Scrim for HUD Legibility */}
-      {!webglError && !inMenu && (
+      {!webglError && !inMenu && !photoMode && (
         <div
           aria-hidden="true"
           className="pointer-events-none fixed inset-x-0 top-0 z-0 h-28 bg-gradient-to-b from-[#080b09]/65 via-[#080b09]/25 to-transparent"
@@ -463,7 +496,7 @@ export default function App() {
       )}
 
       {/* In-Game Top-Left Minimal Header + Top-Center Inside Cue + Top-Right Quick Viewing Bar */}
-      {!webglError && !inMenu && (
+      {!webglError && !inMenu && !photoMode && (
         <>
           <header className="pointer-events-none fixed left-5 top-5 z-10 flex flex-col gap-1">
             <div className="flex items-center gap-3">
@@ -579,7 +612,7 @@ export default function App() {
       {!webglError && !inMenu && (
         <div
           aria-live="polite"
-          className={`pointer-events-none fixed inset-x-0 top-16 z-20 flex justify-center transition-all duration-200 ${
+          className={`pointer-events-none fixed inset-x-0 top-5 z-20 flex justify-center transition-all duration-200 ${
             snapshotSaved ? 'translate-y-0 opacity-100' : '-translate-y-2 opacity-0'
           }`}
         >
@@ -588,6 +621,19 @@ export default function App() {
             <span>PNG snapshot saved</span>
           </div>
         </div>
+      )}
+
+      {/* Compass Telemetry, Landmark Navigator, Photo Mode & Shortcuts Modal */}
+      {!webglError && !inMenu && (
+        <ExplorationHud
+          telemetry={telemetry}
+          activePreset={insideView ? 'inside' : cameraPreset}
+          onSelectLandmark={handleCameraPreset}
+          photoMode={photoMode}
+          onTogglePhotoMode={() => setPhotoMode((p) => !p)}
+          showShortcuts={showShortcuts}
+          onToggleShortcuts={() => setShowShortcuts((s) => !s)}
+        />
       )}
 
       {/* Graceful WebGL Fallback */}
@@ -603,7 +649,7 @@ export default function App() {
       )}
 
       {/* Centered Collapsible In-Game Bottom Control Dock */}
-      {!webglError && !inMenu && (
+      {!webglError && !inMenu && !photoMode && (
         <ControlDock
           collapsed={dockCollapsed}
           onToggleCollapse={() => setDockCollapsed((c) => !c)}
@@ -639,7 +685,7 @@ export default function App() {
       )}
 
       {/* Quick Bottom-Right Zoom & Reset Controls stacked cleanly above Fullscreen */}
-      {!webglError && !inMenu && (
+      {!webglError && !inMenu && !photoMode && (
         <div className="fixed bottom-[72px] right-5 z-30 flex flex-col overflow-hidden rounded-xl border border-[#b59457]/30 bg-[#0e1310]/95 shadow-2xl">
           <button
             type="button"
@@ -672,7 +718,7 @@ export default function App() {
       )}
 
       {/* Persistent Bottom-Right Fullscreen Toggle (Click / Tap) */}
-      {!webglError && (
+      {!webglError && !photoMode && (
         <button
           type="button"
           onClick={() => void handleToggleFullscreen()}

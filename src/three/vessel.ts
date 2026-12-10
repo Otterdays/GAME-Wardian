@@ -19,6 +19,8 @@ import { buildOuterWoodlandTrees } from './outerTrees';
 import { BASIN_FLOOR_Y, VESSEL_OUTER_RADIUS } from './terrain';
 import type { ProceduralTextureSet } from './textures';
 import { buildHogwartsAssets } from './hogwartsAssets';
+import { buildSanctuaryWildlife } from './wildlife';
+import { buildWorldLandmarks } from './worldLandmarks';
 import { buildYuleDecor } from './yuleDecor';
 
 export interface VesselAssembly {
@@ -29,7 +31,10 @@ export interface VesselAssembly {
   setGlassSheen: (sheen: number) => void;
   setInsideView: (inside: boolean) => void;
   setPixelRatio: (pixelRatio: number) => void;
-  updateConservatory: (elapsed: number, windPhase: number, windSway: number, nightFactor: number) => void;
+  setAuroraVisible: (visible: boolean) => void;
+  setWildlifeVisible: (visible: boolean) => void;
+  updateConservatory: (elapsed: number, dt: number, windPhase: number, windSway: number, nightFactor: number) => void;
+  dispose: () => void;
 }
 
 function normalizeForMerge(geo: THREE.BufferGeometry): THREE.BufferGeometry {
@@ -1294,6 +1299,20 @@ export function buildWardianVessel(
   );
   root.add(outerSanctuary.group);
   haloPointsData.push(...outerSanctuary.haloPoints);
+
+  const worldLandmarks = buildWorldLandmarks(
+    textures,
+    stoneWallMat,
+    ironMat,
+    brassMat,
+    lanternGlowMat,
+    lightSnowMat,
+    outerTrees.pineBarkMat,
+    groundOuterY,
+  );
+  haloPointsData.push(...worldLandmarks.haloPoints);
+
+  const wildlife = buildSanctuaryWildlife(textures, groundOuterY);
 
   const yuleDecor = buildYuleDecor(
     textures,
@@ -3492,6 +3511,10 @@ export function buildWardianVessel(
     obj.matrixAutoUpdate = false;
   });
 
+  // Attach landmarks (which self-freeze static geometry) and dynamic wildlife after static traversal
+  root.add(worldLandmarks.group);
+  root.add(wildlife.group);
+
   let insideCurrent = 0;
 
   return {
@@ -3521,9 +3544,19 @@ export function buildWardianVessel(
       emberUniforms.uPixelRatio.value = pixelRatio;
       yuleDecor.setPixelRatio(pixelRatio);
     },
-    updateConservatory: (elapsed: number, windPhase: number, windSway: number, nightFactor: number) => {
+    setAuroraVisible: (visible: boolean) => {
+      worldLandmarks.setAuroraVisible(visible);
+    },
+    setWildlifeVisible: (visible: boolean) => {
+      wildlife.group.visible = visible;
+    },
+    updateConservatory: (elapsed: number, dt: number, windPhase: number, windSway: number, nightFactor: number) => {
       outerTrees.update(windPhase, windSway);
       outerSanctuary.update(elapsed, windPhase, windSway, nightFactor);
+      worldLandmarks.update(elapsed, nightFactor, windPhase, windSway);
+      if (wildlife.group.visible) {
+        wildlife.update(elapsed, dt, nightFactor, windSway);
+      }
       yuleDecor.update(elapsed, nightFactor);
       hogwartsAssets.update(elapsed, nightFactor);
       const breathe = 0.94 + Math.sin(elapsed * 3.8) * 0.06;
@@ -3544,6 +3577,10 @@ export function buildWardianVessel(
       haloUniforms.uNight.value = nightFactor;
       snowUniforms.uTime.value = elapsed;
       snowUniforms.uNight.value = nightFactor;
+    },
+    dispose: () => {
+      wildlife.dispose();
+      worldLandmarks.dispose();
     },
   };
 }
