@@ -1,4 +1,4 @@
-import { Check, Compass, Eye, Home, Maximize2, Minimize2, Pause, Play, Volume2, VolumeX } from 'lucide-react';
+import { Check, Compass, Eye, Home, Maximize2, Minimize2, Pause, Play, RotateCcw, Volume2, VolumeX, ZoomIn, ZoomOut } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ControlDock, formatTimeLabel, type DockTab } from './components/ControlDock';
 import { MainMenu } from './components/MainMenu';
@@ -14,7 +14,7 @@ import {
   type VisualSettings,
 } from './types/terrarium';
 
-const STORAGE_KEY = 'wardian_terrarium_studio_v2';
+const STORAGE_KEY = 'wardian_terrarium_studio_v3';
 
 interface SavedStudio {
   specimens: SpecimenData[];
@@ -75,6 +75,7 @@ export default function App() {
   const [isInsideGlass, setIsInsideGlass] = useState<boolean>(false);
   const [glassVisible, setGlassVisible] = useState<boolean>(true);
   const [autoTour, setAutoTour] = useState<boolean>(false);
+  const [zoomLevel, setZoomLevel] = useState<number>(0.29);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [snapshotSaved, setSnapshotSaved] = useState<boolean>(false);
   const [webglError, setWebglError] = useState<boolean>(false);
@@ -141,6 +142,9 @@ export default function App() {
         onHoverTerrain: () => {},
         onInsideStateChange: (inside) => {
           setIsInsideGlass(inside);
+        },
+        onZoomChange: (normalized) => {
+          setZoomLevel(normalized);
         },
       });
     } catch {
@@ -334,6 +338,19 @@ export default function App() {
     engineRef.current?.goToCameraPreset(preset);
   }, []);
 
+  const handleZoomIn = useCallback(() => {
+    engineRef.current?.zoomBy(0.74);
+  }, []);
+
+  const handleZoomOut = useCallback(() => {
+    engineRef.current?.zoomBy(1.34);
+  }, []);
+
+  const handleZoomChange = useCallback((normalized: number) => {
+    setZoomLevel(normalized);
+    engineRef.current?.setZoomNormalized(normalized);
+  }, []);
+
   const handleSnapshot = useCallback(() => {
     const dataUrl = engineRef.current?.captureSnapshot();
     if (!dataUrl) return;
@@ -395,6 +412,8 @@ export default function App() {
       } else if (e.key === 'Escape') {
         setToolMode('inspect');
         setSelectedId(null);
+      } else if (e.key === '0') {
+        handleCameraPreset('showcase');
       } else if ((e.key === 'Backspace' || e.key === 'Delete') && selectedId) {
         handleDeleteSelected();
       } else if ((e.key === 'r' || e.key === 'R') && selectedId) {
@@ -610,11 +629,46 @@ export default function App() {
           onSpritzMist={handleSpritzMist}
           cameraPreset={insideView ? 'inside' : cameraPreset}
           onCameraPreset={handleCameraPreset}
+          zoomLevel={zoomLevel}
+          onZoomChange={handleZoomChange}
           glassVisible={glassVisible}
           onToggleGlass={() => setGlassVisible((v) => !v)}
           onSnapshot={handleSnapshot}
           specimenCount={specimens.length}
         />
+      )}
+
+      {/* Quick Bottom-Right Zoom & Reset Controls stacked cleanly above Fullscreen */}
+      {!webglError && !inMenu && (
+        <div className="fixed bottom-[72px] right-5 z-30 flex flex-col overflow-hidden rounded-xl border border-[#b59457]/30 bg-[#0e1310]/95 shadow-2xl">
+          <button
+            type="button"
+            onClick={handleZoomIn}
+            aria-label="Zoom In (+)"
+            title="Zoom In (+)"
+            className="flex h-9 w-11 items-center justify-center border-b border-white/8 text-[#e4e1d6] transition-colors hover:bg-[#1a241d] hover:text-white active:scale-95 focus-visible:outline-2 focus-visible:outline-[#c5a25d]"
+          >
+            <ZoomIn className="h-4 w-4 text-[#c9a867]" />
+          </button>
+          <button
+            type="button"
+            onClick={handleZoomOut}
+            aria-label="Zoom Out (-)"
+            title="Zoom Out (-)"
+            className="flex h-9 w-11 items-center justify-center border-b border-white/8 text-[#e4e1d6] transition-colors hover:bg-[#1a241d] hover:text-white active:scale-95 focus-visible:outline-2 focus-visible:outline-[#c5a25d]"
+          >
+            <ZoomOut className="h-4 w-4 text-[#c9a867]" />
+          </button>
+          <button
+            type="button"
+            onClick={() => handleCameraPreset('showcase')}
+            aria-label="Reset Camera View (0)"
+            title="Reset Camera View (0)"
+            className="flex h-8 w-11 items-center justify-center text-[#b7c1b4] transition-colors hover:bg-[#1a241d] hover:text-white active:scale-95 focus-visible:outline-2 focus-visible:outline-[#c5a25d]"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+          </button>
+        </div>
       )}
 
       {/* Persistent Bottom-Right Fullscreen Toggle (Click / Tap) */}

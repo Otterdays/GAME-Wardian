@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { VisualSettings } from '../types/terrarium';
+import { TARN_CENTER_X, TARN_CENTER_Z } from './outerSanctuary';
 import { groundHeightAt, VESSEL_INNER_RADIUS } from './terrain';
 import type { ProceduralTextureSet } from './textures';
 
@@ -303,12 +304,12 @@ export function createAtmosphereController(
       }
     `,
   });
-  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(76, 36, 22), skyMat);
+  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(260, 40, 24), skyMat);
   skyDome.name = 'SkyDome';
   scene.add(skyDome);
 
-  // 1b. Crisp 3D Twinkling Constellation Stars (Expanded shell 62..70)
-  const STAR_COUNT = 380;
+  // 1b. Crisp 3D Twinkling Constellation Stars (Expanded shell 210..240)
+  const STAR_COUNT = 520;
   const starPositions = new Float32Array(STAR_COUNT * 3);
   const starColors = new Float32Array(STAR_COUNT * 3);
   const starSizes = new Float32Array(STAR_COUNT);
@@ -322,7 +323,7 @@ export function createAtmosphereController(
   for (let i = 0; i < STAR_COUNT; i++) {
     const theta = Math.random() * Math.PI * 2;
     const phi = Math.acos(0.14 + Math.random() * 0.86);
-    const rad = 62.0 + Math.random() * 8.0;
+    const rad = 210.0 + Math.random() * 30.0;
     starPositions[i * 3] = rad * Math.sin(phi) * Math.cos(theta);
     starPositions[i * 3 + 1] = rad * Math.cos(phi);
     starPositions[i * 3 + 2] = rad * Math.sin(phi) * Math.sin(theta);
@@ -387,56 +388,69 @@ export function createAtmosphereController(
   starPoints.frustumCulled = false;
   scene.add(starPoints);
 
-  const fog = new THREE.FogExp2('#3d322c', 0.0195);
+  const fog = new THREE.FogExp2('#3d322c', 0.0052);
   scene.fog = fog;
   scene.background = skyUniforms.uHorizonColor.value.clone();
 
-  // 2. Balanced Conservatory Lighting Rig
+  // 2. Balanced Conservatory Lighting Rig (Scaled for 2x Conservatory & 2.5x Terrarium)
   const sunLight = new THREE.DirectionalLight('#ffaa58', 2.1);
-  sunLight.position.set(6.5, 6.8, 5.2);
+  sunLight.position.set(22.0, 24.0, 18.0);
   sunLight.castShadow = !isSoftwareGl;
-  sunLight.shadow.mapSize.set(1024, 1024);
-  sunLight.shadow.camera.near = 1.0;
-  sunLight.shadow.camera.far = 22.0;
-  const d = 5.4;
+  const shadowRes = isSoftwareGl ? 1024 : 2048;
+  sunLight.shadow.mapSize.set(shadowRes, shadowRes);
+  sunLight.shadow.camera.near = 2.0;
+  sunLight.shadow.camera.far = 96.0;
+  const d = 22.0;
   sunLight.shadow.camera.left = -d;
   sunLight.shadow.camera.right = d;
   sunLight.shadow.camera.top = d;
   sunLight.shadow.camera.bottom = -d;
-  sunLight.shadow.bias = -0.0005;
-  sunLight.shadow.normalBias = 0.025;
-  sunLight.shadow.radius = 2.5;
+  sunLight.shadow.bias = -0.0004;
+  sunLight.shadow.normalBias = 0.032;
+  sunLight.shadow.radius = 2.6;
   scene.add(sunLight);
 
-  const hemiLight = new THREE.HemisphereLight('#7d92b0', '#241d16', 0.52);
+  const hemiLight = new THREE.HemisphereLight('#7d92b0', '#241d16', 0.54);
   scene.add(hemiLight);
 
-  const rimLight = new THREE.DirectionalLight('#7ea8c4', 0.48);
-  rimLight.position.set(-6.5, 4.5, -5.5);
+  const rimLight = new THREE.DirectionalLight('#7ea8c4', 0.5);
+  rimLight.position.set(-22.0, 16.0, -18.0);
   scene.add(rimLight);
 
-  const interiorGlow = new THREE.PointLight('#ffd294', 0.85, 11.5, 1.5);
-  interiorGlow.position.set(0, 3.1, 0);
+  const interiorGlow = new THREE.PointLight('#ffd294', 0.9, 24.0, 1.35);
+  interiorGlow.position.set(0, 5.4, 0);
   scene.add(interiorGlow);
 
-  const candleCanopyLight = new THREE.PointLight('#ffc16b', 1.15, 21.0, 1.2);
-  candleCanopyLight.position.set(0, 5.25, 0);
+  const candleCanopyLight = new THREE.PointLight('#ffc16b', 1.25, 42.0, 1.15);
+  candleCanopyLight.position.set(0, 10.6, 0);
   scene.add(candleCanopyLight);
 
-  const ghWarmLightA = new THREE.PointLight('#ffa94d', 0.88, 17.5, 1.35);
-  ghWarmLightA.position.set(-6.1, 2.65, -4.4);
+  const ghWarmLightA = new THREE.PointLight('#ffa94d', 0.96, 36.0, 1.25);
+  ghWarmLightA.position.set(-12.2, 5.2, -8.8);
   scene.add(ghWarmLightA);
 
-  const ghWarmLightB = new THREE.PointLight('#ffac52', 0.88, 17.5, 1.35);
-  ghWarmLightB.position.set(6.1, 2.65, 4.4);
+  const ghWarmLightB = new THREE.PointLight('#ffac52', 0.96, 36.0, 1.25);
+  ghWarmLightB.position.set(12.2, 5.2, 8.8);
   scene.add(ghWarmLightB);
 
-  const portalLight = new THREE.PointLight('#ffb55a', 0.92, 16.0, 1.45);
-  portalLight.position.set(0, 1.85, -12.6);
+  const yuleTreeLight = new THREE.PointLight('#ffb852', 0.95, 32.0, 1.25);
+  yuleTreeLight.position.set(-9.4, 2.2, -14.8);
+  scene.add(yuleTreeLight);
+
+  const portalLight = new THREE.PointLight('#ffb55a', 1.0, 32.0, 1.3);
+  portalLight.position.set(0, 2.4, -24.5);
   scene.add(portalLight);
 
-  const tardisPoolGlow = new THREE.PointLight('#52d1b2', 0.55, 5.6, 1.75);
-  tardisPoolGlow.position.set(0.35, 1.05, 0.45);
+  const gladeLanternLight = new THREE.PointLight('#ffb05c', 1.05, 36.0, 1.25);
+  gladeLanternLight.position.set(0, 1.8, -42.0);
+  scene.add(gladeLanternLight);
+
+  const tarnLanternLight = new THREE.PointLight('#ffba6b', 0.95, 34.0, 1.25);
+  tarnLanternLight.position.set(28.5, 1.2, -28.0);
+  scene.add(tarnLanternLight);
+
+  const tardisPoolGlow = new THREE.PointLight('#52d1b2', 0.65, 11.5, 1.5);
+  tardisPoolGlow.position.set(0.8, 1.9, 0.9);
   scene.add(tardisPoolGlow);
 
   // 3. Conservatory Cathedral Sunbeam & Moonbeam Shafts
@@ -470,26 +484,47 @@ export function createAtmosphereController(
       varying vec2 vUv;
       varying vec3 vNormalV;
       varying vec3 vViewPos;
+
+      float bHash(vec2 p) {
+        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+      }
+
+      float bNoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(bHash(i), bHash(i + vec2(1.0, 0.0)), f.x),
+          mix(bHash(i + vec2(0.0, 1.0)), bHash(i + vec2(1.0, 1.0)), f.x),
+          f.y
+        );
+      }
+
       void main() {
-        float fresnel = pow(max(dot(normalize(vNormalV), normalize(vViewPos)), 0.0), 2.15);
-        float verticalFade = smoothstep(0.0, 0.36, vUv.y) * smoothstep(1.0, 0.24, vUv.y);
-        float curtain = 0.82 + 0.18 * sin(vUv.x * 25.13 + uTime * 0.45) * cos(vUv.y * 7.0 - uTime * 0.32);
-        float alpha = fresnel * verticalFade * curtain * uOpacity;
-        gl_FragColor = vec4(uColor, alpha);
+        float ndv = max(dot(normalize(vNormalV), normalize(vViewPos)), 0.0);
+        float fresnel = pow(ndv, 2.35);
+        float verticalFade = smoothstep(0.0, 0.42, vUv.y) * smoothstep(1.0, 0.18, vUv.y);
+        float curtain = 0.78 + 0.22 * sin(vUv.x * 25.13 + uTime * 0.45) * cos(vUv.y * 6.5 - uTime * 0.3);
+        float moteA = bNoise(vec2(vUv.x * 22.0 + uTime * 0.18, vUv.y * 14.0 - uTime * 0.24));
+        float moteB = bNoise(vec2(vUv.x * 46.0 - uTime * 0.26, vUv.y * 28.0 - uTime * 0.38));
+        float shimmer = 0.76 + 0.42 * smoothstep(0.45, 0.92, moteA * 0.6 + moteB * 0.4);
+        float alpha = fresnel * verticalFade * curtain * shimmer * uOpacity;
+        vec3 warmCore = mix(uColor, vec3(1.0, 0.95, 0.84), pow(ndv, 3.0) * 0.35);
+        gl_FragColor = vec4(warmCore, alpha);
       }
     `,
   });
   const beamGroup = new THREE.Group();
-  const beamGeo = new THREE.CylinderGeometry(0.48, 1.75, 7.6, 16, 1, true);
+  const beamGeo = new THREE.CylinderGeometry(0.95, 3.45, 14.8, 16, 1, true);
   const beamOffsets = [
     [0, 0, 0],
-    [-1.18, 0.18, 0.72],
-    [1.02, -0.05, -0.68],
-    [0.32, 0.35, 1.05],
+    [-2.4, 0.36, 1.45],
+    [2.1, -0.1, -1.35],
+    [0.65, 0.7, 2.1],
   ];
   beamOffsets.forEach(([ox, oy, oz], idx) => {
     const shaft = new THREE.Mesh(beamGeo, beamMat);
-    shaft.position.set(ox, 2.55 + oy, oz);
+    shaft.position.set(ox, 4.9 + oy, oz);
     shaft.scale.setScalar(idx === 0 ? 1.05 : idx === 3 ? 0.65 : 0.78);
     shaft.renderOrder = 8;
     beamGroup.add(shaft);
@@ -497,25 +532,26 @@ export function createAtmosphereController(
   scene.add(beamGroup);
 
   // 4. GPU-Driven Firefly Wisps & Golden Conservatory Spores (Zero CPU Loop)
-  const MOTE_COUNT = 180;
+  const MOTE_COUNT = 420;
   const motePositions = new Float32Array(MOTE_COUNT * 3);
   const moteParams = new Float32Array(MOTE_COUNT * 4);
   for (let i = 0; i < MOTE_COUNT; i++) {
-    const inside = i < 68;
-    const outerForest = i >= 125;
+    const inside = i < 110;
+    const outerForest = i >= 210;
+    const nearTarn = i >= 360;
     const rad = inside
       ? Math.sqrt(Math.random()) * (VESSEL_INNER_RADIUS * 0.88)
       : outerForest
-        ? 12.6 + Math.random() * 14.0
-        : 3.8 + Math.random() * 6.6;
+        ? 25.0 + Math.random() * 52.0
+        : 8.6 + Math.random() * 11.4;
     const ang = Math.random() * Math.PI * 2;
-    const x = Math.cos(ang) * rad;
-    const z = Math.sin(ang) * rad;
+    const x = nearTarn ? TARN_CENTER_X + Math.cos(ang) * (2.5 + Math.random() * 11.5) : Math.cos(ang) * rad;
+    const z = nearTarn ? TARN_CENTER_Z + Math.sin(ang) * (2.5 + Math.random() * 11.5) : Math.sin(ang) * rad;
     const y = inside
-      ? 0.65 + Math.random() * 2.8
+      ? 0.9 + Math.random() * 4.9
       : outerForest
-        ? -1.2 + Math.random() * 6.0
-        : 0.2 + Math.random() * 5.6;
+        ? -3.1 + Math.random() * 9.5
+        : 0.4 + Math.random() * 9.6;
 
     motePositions[i * 3] = x;
     motePositions[i * 3 + 1] = y;
@@ -523,8 +559,8 @@ export function createAtmosphereController(
 
     moteParams[i * 4] = Math.random() * Math.PI * 2; // phase
     moteParams[i * 4 + 1] = 0.35 + Math.random() * 0.55; // speed
-    moteParams[i * 4 + 2] = 0.12 + Math.random() * 0.1; // size
-    moteParams[i * 4 + 3] = outerForest ? 1.2 : 1.0; // glow boost
+    moteParams[i * 4 + 2] = nearTarn ? 0.24 + Math.random() * 0.16 : 0.16 + Math.random() * 0.13; // size
+    moteParams[i * 4 + 3] = outerForest ? 1.35 : 1.05; // glow boost
   }
   const moteGeo = new THREE.BufferGeometry();
   moteGeo.setAttribute('position', new THREE.BufferAttribute(motePositions, 3));
@@ -578,23 +614,23 @@ export function createAtmosphereController(
   scene.add(motePoints);
 
   // 5. GPU-Driven Internal TARDIS Glen Swirling Mist System (Zero CPU Loop)
-  const MIST_COUNT = 180;
+  const MIST_COUNT = 260;
   const mistBasePositions = new Float32Array(MIST_COUNT * 3); // (radius, yBase, angle)
   const mistParams = new Float32Array(MIST_COUNT * 3); // (angSpeed, phase, size)
 
   for (let i = 0; i < MIST_COUNT; i++) {
     const angle = Math.random() * Math.PI * 2;
-    const rad = Math.sqrt(Math.random()) * (VESSEL_INNER_RADIUS * 0.84);
+    const rad = Math.sqrt(Math.random()) * (VESSEL_INNER_RADIUS * 0.86);
     const x = Math.cos(angle) * rad;
     const z = Math.sin(angle) * rad;
-    const y = groundHeightAt(x, z) + 0.14 + Math.random() * 1.35;
+    const y = groundHeightAt(x, z) + 0.22 + Math.random() * 2.4;
     mistBasePositions[i * 3] = rad;
     mistBasePositions[i * 3 + 1] = y;
     mistBasePositions[i * 3 + 2] = angle;
 
     mistParams[i * 3] = (Math.random() > 0.2 ? 0.08 : -0.05) + Math.random() * 0.07;
     mistParams[i * 3 + 1] = Math.random() * Math.PI * 2;
-    mistParams[i * 3 + 2] = 0.88 + Math.random() * 0.4;
+    mistParams[i * 3 + 2] = 1.45 + Math.random() * 0.7;
   }
 
   const mistGeo = new THREE.BufferGeometry();
@@ -620,11 +656,11 @@ export function createAtmosphereController(
         float rad = position.x;
         float yBase = position.y;
         float ang = position.z + uTime * aParams.x;
-        float rOsc = rad + sin(uTime * 0.45 + aParams.y) * 0.12;
-        vec3 p = vec3(cos(ang) * rOsc, yBase + sin(uTime * 0.65 + aParams.y) * 0.14, sin(ang) * rOsc);
+        float rOsc = rad + sin(uTime * 0.45 + aParams.y) * 0.22;
+        vec3 p = vec3(cos(ang) * rOsc, yBase + sin(uTime * 0.65 + aParams.y) * 0.2, sin(ang) * rOsc);
         vFade = 0.72 + 0.28 * sin(uTime * 0.55 + aParams.y);
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
-        gl_PointSize = clamp(aParams.z * uPixelRatio * (380.0 / max(-mv.z, 0.7)), 6.0, 145.0);
+        gl_PointSize = clamp(aParams.z * uPixelRatio * (460.0 / max(-mv.z, 0.7)), 8.0, 175.0);
         gl_Position = projectionMatrix * mv;
       }
     `,
@@ -646,21 +682,21 @@ export function createAtmosphereController(
   mistPoints.frustumCulled = false;
   scene.add(mistPoints);
 
-  // 6. Gentle Rain System + Impact Ripples inside Expanded Dome
-  const RAIN_COUNT = 220;
+  // 6. Gentle Rain System + Impact Ripples inside Expanded 2x Dome
+  const RAIN_COUNT = 340;
   const rainDrops: RainDrop[] = [];
   const rainPositions = new Float32Array(RAIN_COUNT * 6);
 
   function respawnDrop(drop: RainDrop, randomY = false) {
     const angle = Math.random() * Math.PI * 2;
-    const rad = Math.sqrt(Math.random()) * (VESSEL_INNER_RADIUS * 0.84);
+    const rad = Math.sqrt(Math.random()) * (VESSEL_INNER_RADIUS * 0.85);
     drop.x = Math.cos(angle) * rad;
     drop.z = Math.sin(angle) * rad;
-    const roofCeiling = 3.9 - (rad / VESSEL_INNER_RADIUS) * 1.65;
+    const roofCeiling = 7.6 - (rad / VESSEL_INNER_RADIUS) * 3.1;
     const floor = groundHeightAt(drop.x, drop.z);
-    drop.y = randomY ? floor + Math.random() * Math.max(0.2, roofCeiling - floor) : roofCeiling;
-    drop.speed = 2.6 + Math.random() * 1.2;
-    drop.len = 0.12 + Math.random() * 0.08;
+    drop.y = randomY ? floor + Math.random() * Math.max(0.4, roofCeiling - floor) : roofCeiling;
+    drop.speed = 3.8 + Math.random() * 1.6;
+    drop.len = 0.18 + Math.random() * 0.12;
   }
 
   for (let i = 0; i < RAIN_COUNT; i++) {
@@ -714,20 +750,20 @@ export function createAtmosphereController(
     r.mesh.visible = true;
   }
 
-  // 7. GPU-Driven Outer Light Snowfall (Pre-allocated 360 flakes across expanded woods, 0 CPU cost)
-  const SNOW_COUNT = 360;
+  // 7. GPU-Driven Outer Light Snowfall (Pre-allocated 960 flakes across 5x expanded woods, 0 CPU cost)
+  const SNOW_COUNT = 960;
   const snowPositions = new Float32Array(SNOW_COUNT * 3);
   const snowParams = new Float32Array(SNOW_COUNT * 4);
 
   for (let i = 0; i < SNOW_COUNT; i++) {
     const a = Math.random() * Math.PI * 2;
-    const r = 12.1 + Math.sqrt(Math.random()) * 25.0;
+    const r = 23.0 + Math.sqrt(Math.random()) * 62.0;
     snowPositions[i * 3] = Math.cos(a) * r;
-    snowPositions[i * 3 + 1] = -2.0 + Math.random() * 14.4;
+    snowPositions[i * 3 + 1] = -3.6 + Math.random() * 25.0;
     snowPositions[i * 3 + 2] = Math.sin(a) * r;
 
-    snowParams[i * 4] = 0.42 + Math.random() * 0.46; // fallSpeed
-    snowParams[i * 4 + 1] = 0.18 + Math.random() * 0.28; // swayAmp
+    snowParams[i * 4] = 0.55 + Math.random() * 0.55; // fallSpeed
+    snowParams[i * 4 + 1] = 0.24 + Math.random() * 0.36; // swayAmp
     snowParams[i * 4 + 2] = Math.random() * Math.PI * 2; // phase
     snowParams[i * 4 + 3] = i / SNOW_COUNT; // normalized visibility threshold
   }
@@ -767,17 +803,17 @@ export function createAtmosphereController(
         float fallSpeed = aParams.x;
         float swayAmp = aParams.y * (0.35 + uWindSway * 0.85);
         float phase = aParams.z;
-        float span = 14.4;
-        float y = mod(position.y - uTime * fallSpeed + 2.2, span) - 2.2;
+        float span = 25.0;
+        float y = mod(position.y - uTime * fallSpeed + 3.8, span) - 3.8;
         float driftX = sin(uWindPhase * 0.65 + phase) * swayAmp;
         float driftZ = cos(uWindPhase * 0.52 + phase * 1.3) * swayAmp;
         vec3 p = vec3(position.x + driftX, y, position.z + driftZ);
 
-        float verticalFade = smoothstep(-2.2, -0.9, y) * smoothstep(12.2, 10.6, y);
+        float verticalFade = smoothstep(-3.8, -1.6, y) * smoothstep(21.2, 18.0, y);
         vAlpha = verticalFade * (0.75 + 0.25 * sin(uTime + phase));
 
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
-        gl_PointSize = clamp((0.22 + mod(phase, 0.1)) * uPixelRatio * (450.0 / max(-mv.z, 1.0)), 1.5, 16.0);
+        gl_PointSize = clamp((0.26 + mod(phase, 0.14)) * uPixelRatio * (520.0 / max(-mv.z, 1.0)), 1.5, 16.0);
         gl_Position = projectionMatrix * mv;
       }
     `,
@@ -806,6 +842,8 @@ export function createAtmosphereController(
   let userStarBrightness = 1.0;
   let interiorBaseInt = 0.85;
   let canopyBaseInt = 0.95;
+  let yuleBaseInt = 0.72;
+  let ghWarmBase = 0.88;
 
   function updateLighting(timeOfDay: number): number {
     const h = ((timeOfDay % 24) + 24) % 24;
@@ -858,14 +896,18 @@ export function createAtmosphereController(
     rimLight.intensity = 0.46 + nightFactor * 0.28;
 
     snowUniforms.uColor.value.set('#eef6ff').lerp(sunLight.color, 0.22);
-    snowUniforms.uOpacity.value = 0.48 + nightFactor * 0.26;
+    snowUniforms.uOpacity.value = 0.56 + nightFactor * 0.28;
     interiorBaseInt = THREE.MathUtils.lerp(k0.glowInt, k1.glowInt, t);
     canopyBaseInt = 0.28 + nightFactor * 1.45;
+    yuleBaseInt = 0.34 + nightFactor * 1.38;
+    ghWarmBase = 0.24 + nightFactor * 1.3;
     interiorGlow.intensity = interiorBaseInt;
     candleCanopyLight.intensity = canopyBaseInt;
-    ghWarmLightA.intensity = 0.2 + nightFactor * 1.25;
-    ghWarmLightB.intensity = 0.2 + nightFactor * 1.25;
+    yuleTreeLight.intensity = yuleBaseInt;
+    ghWarmLightA.intensity = ghWarmBase;
+    ghWarmLightB.intensity = ghWarmBase;
     portalLight.intensity = 0.18 + nightFactor * 1.35;
+    gladeLanternLight.intensity = 0.16 + nightFactor * 1.28;
     tardisPoolGlow.intensity = 0.35 + nightFactor * 0.92;
 
     beamUniforms.uColor.value.copy(sunLight.color).lerp(_cMoonBeam, nightFactor * 0.55);
@@ -879,7 +921,7 @@ export function createAtmosphereController(
       : THREE.MathUtils.clamp(Math.sin(dayAngle) * 1.05 + 0.18, 0.16, Math.PI * 0.44);
     const azimuth = isNight ? -0.9 : (h - 12) * 0.24;
 
-    const dist = 9.5;
+    const dist = 36.0;
     _sunPos.set(
       Math.sin(azimuth) * Math.cos(elev) * dist,
       Math.sin(elev) * dist,
@@ -910,6 +952,9 @@ export function createAtmosphereController(
     const candleShimmer = 1.0 + Math.sin(elapsed * 4.3) * 0.045 + Math.cos(elapsed * 7.1) * 0.025;
     interiorGlow.intensity = interiorBaseInt * candleShimmer;
     candleCanopyLight.intensity = canopyBaseInt * candleShimmer;
+    ghWarmLightA.intensity = ghWarmBase * (0.97 + Math.sin(elapsed * 3.1 + 0.8) * 0.035);
+    ghWarmLightB.intensity = ghWarmBase * (0.97 + Math.cos(elapsed * 3.4 + 1.5) * 0.035);
+    yuleTreeLight.intensity = yuleBaseInt * (0.98 + Math.sin(elapsed * 2.9) * 0.04);
     beamUniforms.uTime.value = elapsed;
 
     snowUniforms.uTime.value = elapsed;

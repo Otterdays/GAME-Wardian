@@ -1,9 +1,23 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import {
+  GAZEBO_CENTER_X,
+  GAZEBO_CENTER_Z,
+  gazeboSpurCenterZ,
+  PLAZA_CENTER_X,
+  PLAZA_CENTER_Z,
+  streamCenterX,
+  TARN_CENTER_X,
+  TARN_CENTER_Z,
+  TARN_RADIUS,
+  tarnSpurCenterZ,
+  walkwayCenterX,
+} from './outerSanctuary';
 import type { ProceduralTextureSet } from './textures';
 
 export interface OuterTreesAssembly {
   group: THREE.Group;
+  pineBarkMat: THREE.MeshStandardMaterial;
   update: (windPhase: number, windSway: number) => void;
 }
 
@@ -150,7 +164,6 @@ function buildDroopingSpruceBough(
   for (let s = 0; s <= segs; s++) {
     const t = s / segs;
     const reach = t * length;
-    // Slight upward sweep near trunk followed by snow-laden downward droop, flaring slightly near tips
     const archY = originY + Math.sin(liftAngle) * reach - droop * Math.pow(t, 1.65) + Math.pow(t, 3.2) * 0.14;
     const scallop = 1.0 + Math.sin(t * Math.PI * 3.0 + seed) * 0.18;
     const halfW = width * Math.sin(Math.pow(t, 0.58) * Math.PI * 0.92) * scallop + 0.02 * (1 - t);
@@ -163,10 +176,10 @@ function buildDroopingSpruceBough(
     const rz = cosY;
 
     const ringPts: [number, number, number, number][] = [
-      [cx, archY + thicknessTop, cz, 1.0], // 0: top crest (catches frost)
-      [cx + rx * halfW, archY - thicknessTop * 0.25, cz + rz * halfW, 0.55], // 1: right needle edge
-      [cx, archY - thicknessBot, cz, 0.0], // 2: dark underside keel
-      [cx - rx * halfW, archY - thicknessTop * 0.25, cz - rz * halfW, 0.55], // 3: left needle edge
+      [cx, archY + thicknessTop, cz, 1.0],
+      [cx + rx * halfW, archY - thicknessTop * 0.25, cz + rz * halfW, 0.55],
+      [cx, archY - thicknessBot, cz, 0.0],
+      [cx - rx * halfW, archY - thicknessTop * 0.25, cz - rz * halfW, 0.55],
     ];
 
     const snowPatch = THREE.MathUtils.clamp((rand() * 0.45 + 0.35) * smoothstep(0.18, 0.85, t), 0, 1);
@@ -176,7 +189,6 @@ function buildDroopingSpruceBough(
       positions.push(px, py, pz);
       uvs.push(k * 0.25, t);
 
-      // Blend from deep interior shadow at t=0 -> rich spruce green -> patchy light frost on top crest & outer needles
       tmpCol.copy(cShadow).lerp(seed % 2 === 0 ? cPine : cSpruce, smoothstep(0.0, 0.42, t));
       if (topMask > 0.4) {
         const frostAmt = topMask * snowPatch * (k === 0 ? 0.88 : 0.48);
@@ -235,7 +247,6 @@ function buildSpruceCrownGeometry(): THREE.BufferGeometry {
       const w = baseWidth * (0.88 + rand() * 0.24);
       parts.push(buildDroopingSpruceBough(len, w, droop, yaw, liftAngle, originY, tier * 97 + b * 17));
 
-      // Secondary offset lower spray on bottom 5 whorls for lush overlapping fullness
       if (tier < 5 && b % 2 === 0) {
         parts.push(
           buildDroopingSpruceBough(
@@ -252,7 +263,6 @@ function buildSpruceCrownGeometry(): THREE.BufferGeometry {
     }
   }
 
-  // Slender frosted spire leader needles at apex (y = 6.95..7.95)
   for (let s = 0; s < 4; s++) {
     parts.push(
       buildDroopingSpruceBough(0.55, 0.16, 0.04, (s / 4) * Math.PI * 2, 1.05, 7.15, 800 + s),
@@ -290,7 +300,6 @@ function buildPineNeedleCluster(cx: number, cy: number, cz: number, rx: number, 
       let vx = pos.getX(i);
       let vy = pos.getY(i);
       let vz = pos.getZ(i);
-      // Organic needle bump jitter
       const jitter = 0.88 + 0.24 * Math.sin(vx * 5.2 + seed) * Math.cos(vz * 4.8 + p);
       vx = cx + ox + vx * sx * jitter;
       vy = cy + oy + vy * sy * (vy < 0 ? 0.55 : 1.05);
@@ -337,12 +346,10 @@ function buildScotsPineVariant(variantSeed: number): {
   ];
 
   const crownParts: THREE.BufferGeometry[] = [];
-  // Crown apex pad
   crownParts.push(
     buildPineNeedleCluster(leanX * 1.15, 7.05, leanZ * 0.96, 1.65, 0.72, 1.55, variantSeed + 11),
   );
 
-  // 3 gnarled asymmetrical limbs splitting off the upper trunk
   for (let b = 0; b < 3; b++) {
     const startT = 0.54 + b * 0.14;
     const basePt = trunkCurve.getPointAt(startT);
@@ -383,7 +390,6 @@ function buildBirchVariant(variantSeed: number): {
   const barkParts: THREE.BufferGeometry[] = [];
   const tuftParts: THREE.BufferGeometry[] = [];
 
-  // Main sinuous curved trunk
   const bendX = (rand() - 0.5) * 0.85;
   const bendZ = (rand() - 0.5) * 0.85;
   const mainCurve = new THREE.CatmullRomCurve3([
@@ -395,7 +401,6 @@ function buildBirchVariant(variantSeed: number): {
   ]);
   barkParts.push(buildTaperedBranchTube(mainCurve, 12, 8, 0.15, 0.028, 0.1, 4.5));
 
-  // Optional twin secondary slender stem rising from root flare
   if (variantSeed % 2 === 0) {
     const twinAng = rand() * Math.PI * 2;
     const tx = Math.cos(twinAng) * 0.65;
@@ -409,7 +414,6 @@ function buildBirchVariant(variantSeed: number): {
     barkParts.push(buildTaperedBranchTube(twinCurve, 9, 6, 0.09, 0.018, 0.04, 3.5));
   }
 
-  // Forked primary limbs & delicate drooping winter sub-twigs
   for (let b = 0; b < 5; b++) {
     const t = 0.42 + (b / 5) * 0.44;
     const startPt = mainCurve.getPointAt(t);
@@ -428,7 +432,6 @@ function buildBirchVariant(variantSeed: number): {
     ]);
     barkParts.push(buildTaperedBranchTube(limbCurve, 6, 5, 0.048, 0.012, 0, 1.5));
 
-    // Delicate weeping secondary twigs + frosted winter bud clusters
     for (let tw = 0; tw < 2; tw++) {
       const subOrigin = limbCurve.getPointAt(0.55 + tw * 0.42);
       const sYaw = yaw + (tw === 0 ? -0.55 : 0.55);
@@ -442,7 +445,6 @@ function buildBirchVariant(variantSeed: number): {
       ]);
       barkParts.push(buildTaperedBranchTube(twigCurve, 4, 4, 0.018, 0.006, 0, 1.0));
 
-      // Delicate frosted winter catkin/twig puff
       const puff = new THREE.DodecahedronGeometry(0.28 + rand() * 0.12, 0);
       const pos = puff.attributes.position as THREE.BufferAttribute;
       const col = new Float32Array(pos.count * 3);
@@ -498,6 +500,43 @@ function attachWindSwayShader(
   };
 }
 
+function isClearedForTree(x: number, z: number): boolean {
+  // 1. Inside courtyard stone wall (r = 31.5)
+  if (Math.hypot(x, z) < 34.0) return true;
+  // 2. North Flagstone Avenue (z = -22..-112)
+  if (z < -22.0 && z > -114.0 && Math.abs(x - walkwayCenterX(z)) < 5.6) return true;
+  // 3. Crossroads Plaza (0, -44)
+  if (Math.hypot(x - PLAZA_CENTER_X, z - PLAZA_CENTER_Z) < 10.6) return true;
+  // 4. West Gazebo Spur & Pavilion (-27, -42)
+  if (x < -4.0 && x > -35.5 && Math.abs(z - gazeboSpurCenterZ(x)) < 4.5) return true;
+  if (Math.hypot(x - GAZEBO_CENTER_X, z - GAZEBO_CENTER_Z) < 8.8) return true;
+  // 5. East Tarn Spur (x = 4..33)
+  if (x > 4.0 && x < 33.5 && Math.abs(z - tarnSpurCenterZ(x)) < 4.6) return true;
+  // 6. Woodland Stream channel (z = -69..-25)
+  if (z < -25.0 && z > -69.5 && Math.abs(x - streamCenterX(z)) < 4.8) return true;
+  // 7. Moonlit Tarn basin & pier bank (38, -28, r = 9.2)
+  if (Math.hypot(x - TARN_CENTER_X, z - TARN_CENTER_Z) < TARN_RADIUS + 4.2) return true;
+  return false;
+}
+
+function sampleForestCoord(
+  rng: () => number,
+  minR: number,
+  maxR: number,
+): [number, number] {
+  for (let attempt = 0; attempt < 24; attempt++) {
+    const a = rng() * Math.PI * 2;
+    const u = rng();
+    const r = minR + Math.sqrt(u) * (maxR - minR);
+    const x = Math.cos(a) * r;
+    const z = Math.sin(a) * r;
+    if (!isClearedForTree(x, z)) return [x, z];
+  }
+  const fallbackAng = rng() * Math.PI * 2;
+  const fallbackR = Math.max(minR, 42) + rng() * (maxR - minR);
+  return [Math.cos(fallbackAng) * fallbackR, Math.sin(fallbackAng) * fallbackR];
+}
+
 export function buildOuterWoodlandTrees(
   textures: ProceduralTextureSet,
   groundOuterY: (x: number, z: number) => number,
@@ -509,9 +548,10 @@ export function buildOuterWoodlandTrees(
   const windAmpUniform = { value: 1 };
   const dummy = new THREE.Object3D();
   const cTmp = new THREE.Color();
+  const rng = createRng(84217);
 
-  // 1. Sculpted Multi-Whorl Drooping Norway Spruces (52 trees)
-  const spruceCount = 52;
+  // 1. Sculpted Multi-Whorl Drooping Norway Spruces (240 trees across r=34..158m)
+  const spruceCount = 240;
   const spruceTrunkCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(0, 0, 0),
     new THREE.Vector3(0.04, 2.4, -0.03),
@@ -523,20 +563,20 @@ export function buildOuterWoodlandTrees(
 
   const pineBarkMat = new THREE.MeshStandardMaterial({
     map: textures.pineBarkAlbedo,
-    bumpMap: textures.pineBarkBump,
-    bumpScale: 0.055,
-    roughness: 0.94,
+    normalMap: textures.pineBarkNormal,
+    normalScale: new THREE.Vector2(1.25, 1.25),
+    roughness: 0.93,
     metalness: 0.0,
-    envMapIntensity: 0.14,
+    envMapIntensity: 0.16,
   });
 
   const spruceFoliageMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    bumpMap: textures.spruceNeedlesBump,
-    bumpScale: 0.045,
-    roughness: 0.86,
+    normalMap: textures.spruceNeedlesNormal,
+    normalScale: new THREE.Vector2(0.9, 0.9),
+    roughness: 0.84,
     metalness: 0.0,
-    envMapIntensity: 0.18,
+    envMapIntensity: 0.22,
   });
   attachWindSwayShader(spruceFoliageMat, windTimeUniform, windAmpUniform, 0.075);
 
@@ -544,17 +584,21 @@ export function buildOuterWoodlandTrees(
   const spruceCrowns = new THREE.InstancedMesh(spruceCrownGeo, spruceFoliageMat, spruceCount);
   const spruceTints = ['#ffffff', '#eaf3ec', '#dcebe6', '#f4f7f2'];
 
+  const spruceBands: [number, number, number][] = [
+    [34.2, 52.0, 1.05],
+    [52.0, 84.0, 1.32],
+    [84.0, 122.0, 1.65],
+    [122.0, 158.0, 1.98],
+  ];
+
   for (let i = 0; i < spruceCount; i++) {
-    const a = (i / spruceCount) * Math.PI * 2 + (i % 3) * 0.055;
-    const ring = i % 3;
-    const dist = ring === 0 ? 13.8 + (i % 4) * 1.15 : ring === 1 ? 18.6 + (i % 4) * 1.85 : 25.0 + (i % 5) * 3.1;
-    const sc = (ring === 0 ? 0.82 : ring === 1 ? 1.08 : 1.38) + (i % 4) * 0.12;
-    const tx = Math.cos(a) * dist;
-    const tz = Math.sin(a) * dist;
-    const baseY = groundOuterY(tx, tz) - 0.12;
+    const band = spruceBands[i % spruceBands.length];
+    const [tx, tz] = sampleForestCoord(rng, band[0], band[1]);
+    const sc = band[2] + rng() * 0.42;
+    const baseY = groundOuterY(tx, tz) - 0.18;
 
     dummy.position.set(tx, baseY, tz);
-    dummy.rotation.set(((i % 3) - 1) * 0.025, i * 1.17, ((i % 2) - 0.5) * 0.03);
+    dummy.rotation.set(((i % 3) - 1) * 0.025, rng() * Math.PI * 2, ((i % 2) - 0.5) * 0.03);
     dummy.scale.set(sc * (0.94 + (i % 3) * 0.06), sc, sc * (0.94 + ((i + 1) % 3) * 0.06));
     dummy.updateMatrix();
     spruceTrunks.setMatrixAt(i, dummy.matrix);
@@ -570,8 +614,8 @@ export function buildOuterWoodlandTrees(
   group.add(spruceTrunks);
   group.add(spruceCrowns);
 
-  // 2. Wind-Swept Ancient Scots Pines (14 sculptural asymmetric specimen trees framing vistas)
-  const pineCount = 14;
+  // 2. Wind-Swept Ancient Scots Pines (56 sculptural asymmetric specimen trees framing avenues & ridges)
+  const pineCount = 56;
   const pineA = buildScotsPineVariant(2101);
   const pineB = buildScotsPineVariant(3809);
   const pineTrunksA = new THREE.InstancedMesh(pineA.trunkGeo, pineBarkMat, Math.ceil(pineCount / 2));
@@ -582,15 +626,14 @@ export function buildOuterWoodlandTrees(
   let idxA = 0;
   let idxB = 0;
   for (let i = 0; i < pineCount; i++) {
-    const a = ((i + 0.25) / pineCount) * Math.PI * 2;
-    const dist = 15.6 + (i % 3) * 2.4;
-    const px = Math.cos(a) * dist;
-    const pz = Math.sin(a) * dist;
-    const py = groundOuterY(px, pz) - 0.1;
-    const sc = 0.92 + (i % 3) * 0.15;
+    const minR = 35.5 + (i % 3) * 26.0;
+    const maxR = minR + 34.0;
+    const [px, pz] = sampleForestCoord(rng, minR, maxR);
+    const py = groundOuterY(px, pz) - 0.16;
+    const sc = 1.12 + rng() * 0.65;
 
     dummy.position.set(px, py, pz);
-    dummy.rotation.set(0, a + 0.8 + i * 0.5, 0);
+    dummy.rotation.set(0, rng() * Math.PI * 2, 0);
     dummy.scale.setScalar(sc);
     dummy.updateMatrix();
     if (i % 2 === 0) {
@@ -609,17 +652,17 @@ export function buildOuterWoodlandTrees(
     group.add(m);
   });
 
-  // 3. Expressive Winter Silver Birches (24 sinuous multi-forked trees with frosted twig clouds)
-  const birchCount = 24;
+  // 3. Expressive Winter Silver Birches (84 sinuous multi-forked trees with frosted twig clouds)
+  const birchCount = 84;
   const birchA = buildBirchVariant(5202);
   const birchB = buildBirchVariant(7715);
   const birchBarkMat = new THREE.MeshStandardMaterial({
     map: textures.birchBarkAlbedo,
-    bumpMap: textures.birchBarkBump,
-    bumpScale: 0.032,
-    roughness: 0.86,
+    normalMap: textures.birchBarkNormal,
+    normalScale: new THREE.Vector2(0.95, 0.95),
+    roughness: 0.85,
     metalness: 0.0,
-    envMapIntensity: 0.2,
+    envMapIntensity: 0.22,
   });
   const birchTuftMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -637,15 +680,14 @@ export function buildOuterWoodlandTrees(
   let bIdxA = 0;
   let bIdxB = 0;
   for (let i = 0; i < birchCount; i++) {
-    const a = ((i + 0.42) / birchCount) * Math.PI * 2;
-    const dist = 14.3 + (i % 4) * 2.05;
-    const bx = Math.cos(a) * dist;
-    const bz = Math.sin(a) * dist;
-    const by = groundOuterY(bx, bz) - 0.1;
-    const sc = 0.86 + (i % 3) * 0.17;
+    const minR = 34.8 + (i % 3) * 21.0;
+    const maxR = minR + 28.0;
+    const [bx, bz] = sampleForestCoord(rng, minR, maxR);
+    const by = groundOuterY(bx, bz) - 0.14;
+    const sc = 1.0 + rng() * 0.55;
 
     dummy.position.set(bx, by, bz);
-    dummy.rotation.set(0, i * 1.45, 0);
+    dummy.rotation.set(0, rng() * Math.PI * 2, 0);
     dummy.scale.setScalar(sc);
     dummy.updateMatrix();
     if (i % 2 === 0) {
@@ -671,6 +713,7 @@ export function buildOuterWoodlandTrees(
 
   return {
     group,
+    pineBarkMat,
     update: (windPhase: number, windSway: number) => {
       windTimeUniform.value = windPhase;
       windAmpUniform.value = windSway;

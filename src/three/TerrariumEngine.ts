@@ -18,6 +18,7 @@ import {
   type SpecimenMaterialLibrary,
 } from './specimens';
 import { buildTerrainAssembly, clampToVessel, groundHeightAt, type TerrainAssembly } from './terrain';
+import { groundOuterY } from './outerSanctuary';
 import { createProceduralTextures, type ProceduralTextureSet } from './textures';
 import { buildWardianVessel, type VesselAssembly } from './vessel';
 
@@ -25,17 +26,25 @@ const _ndc = new THREE.Vector2();
 const _camGoalPos = new THREE.Vector3();
 const _camGoalTarget = new THREE.Vector3();
 const _focusDir = new THREE.Vector3();
+const _camOffset = new THREE.Vector3();
+const _panForward = new THREE.Vector3();
+const _panRight = new THREE.Vector3();
+const _panDelta = new THREE.Vector3();
+const _upVec = new THREE.Vector3(0, 1, 0);
+
+const CAMERA_MIN_DIST = 0.25;
+const CAMERA_MAX_DIST = 115.0;
 
 const CAMERA_PRESETS: Record<CameraPreset, { pos: [number, number, number]; target: [number, number, number] }> = {
-  showcase: { pos: [5.9, 3.85, 6.8], target: [0, 1.38, 0] },
-  inside: { pos: [-1.42, 1.18, 1.54], target: [0.58, 0.72, -0.35] },
-  canopy: { pos: [0.22, 7.6, 1.95], target: [0, 0.92, 0] },
-  macro: { pos: [2.25, 1.48, 2.38], target: [0.22, 0.74, 0.45] },
-  side: { pos: [7.5, 2.15, 0.3], target: [0, 1.38, 0] },
-  grounds: { pos: [16.8, 7.8, 17.6], target: [0, 1.65, 0] },
+  showcase: { pos: [12.8, 8.2, 14.8], target: [0, 2.85, 0] },
+  inside: { pos: [-2.85, 2.15, 3.1], target: [1.15, 1.35, -0.7] },
+  canopy: { pos: [0.45, 14.8, 3.8], target: [0, 1.9, 0] },
+  macro: { pos: [3.2, 2.1, 3.4], target: [0.45, 1.25, 0.9] },
+  side: { pos: [15.8, 4.4, 0.6], target: [0, 2.8, 0] },
+  grounds: { pos: [46.0, 22.0, 48.0], target: [4.0, 1.5, -24.0] },
 };
 
-const MENU_CAMERA = { pos: [6.4, 4.1, 7.6] as [number, number, number], target: [-1.45, 1.45, 0] as [number, number, number] };
+const MENU_CAMERA = { pos: [13.8, 8.8, 16.4] as [number, number, number], target: [-2.8, 2.9, 0] as [number, number, number] };
 
 export interface TerrariumCallbacks {
   onSelectSpecimen: (id: string | null) => void;
@@ -43,6 +52,7 @@ export interface TerrariumCallbacks {
   onMoveSpecimen: (id: string, x: number, z: number, commit: boolean) => void;
   onHoverTerrain: (coords: { x: number; z: number } | null) => void;
   onInsideStateChange?: (inside: boolean) => void;
+  onZoomChange?: (normalizedZoom: number) => void;
 }
 
 interface ManagedSpecimen {
@@ -69,34 +79,44 @@ function detectSoftwareWebGL(): boolean {
 function buildConservatoryEnvironment(renderer: THREE.WebGLRenderer): THREE.WebGLRenderTarget {
   const pmremGenerator = new THREE.PMREMGenerator(renderer);
   const envScene = new RoomEnvironment();
+  const disposables: Array<{ dispose: () => void }> = [];
 
-  const skylightMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.9, 2.0, 2.2) });
-  const warmWindowMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.3, 1.8, 1.25) });
-  const coolFillMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 1.35, 1.75) });
+  const addPanel = (
+    w: number,
+    h: number,
+    color: THREE.Color,
+    pos: [number, number, number],
+    lookAtPos: [number, number, number],
+  ) => {
+    const geo = new THREE.PlaneGeometry(w, h);
+    const mat = new THREE.MeshBasicMaterial({ color });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(...pos);
+    mesh.lookAt(...lookAtPos);
+    envScene.add(mesh);
+    disposables.push(geo, mat);
+  };
 
-  const skylight = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), skylightMat);
-  skylight.position.set(0, 8, 0);
-  skylight.rotation.x = Math.PI / 2;
-  envScene.add(skylight);
+  // Vaulted conservatory glasshouse mullion skylight strips (crisp architectural specular reflections)
+  const skylightColor = new THREE.Color(2.1, 2.25, 2.5);
+  [-3.2, 0, 3.2].forEach((offsetX) => {
+    addPanel(2.0, 11.5, skylightColor, [offsetX, 8.2, 0], [offsetX, 0, 0]);
+  });
 
-  const windowRight = new THREE.Mesh(new THREE.PlaneGeometry(5, 7), warmWindowMat);
-  windowRight.position.set(7, 3.5, 4);
-  windowRight.lookAt(0, 1, 0);
-  envScene.add(windowRight);
+  // Warm hearth / candle amber bounce windows on opposite walls
+  addPanel(5.5, 6.8, new THREE.Color(2.5, 1.78, 1.1), [7.2, 3.4, 4.2], [0, 1.1, 0]);
+  addPanel(4.2, 3.2, new THREE.Color(2.1, 1.35, 0.72), [-5.6, 1.2, 5.2], [0, 0.8, 0]);
 
-  const windowLeft = new THREE.Mesh(new THREE.PlaneGeometry(5, 6), coolFillMat);
-  windowLeft.position.set(-7, 3.0, -3);
-  windowLeft.lookAt(0, 1, 0);
-  envScene.add(windowLeft);
+  // Cool twilight & emerald conservatory glass fills
+  addPanel(5.5, 6.4, new THREE.Color(0.95, 1.38, 1.88), [-7.2, 3.2, -3.5], [0, 1.1, 0]);
+  addPanel(4.8, 5.0, new THREE.Color(0.75, 1.32, 1.18), [5.8, 2.8, -6.4], [0, 1.0, 0]);
 
-  const rt = pmremGenerator.fromScene(envScene, 0.04);
+  // Crisp highlight rim strip for polished brass, baubles, and glass bevels
+  addPanel(1.1, 7.5, new THREE.Color(3.6, 3.25, 2.8), [4.5, 5.8, 6.2], [0, 1.2, 0]);
 
-  skylight.geometry.dispose();
-  skylightMat.dispose();
-  windowRight.geometry.dispose();
-  warmWindowMat.dispose();
-  windowLeft.geometry.dispose();
-  coolFillMat.dispose();
+  const rt = pmremGenerator.fromScene(envScene, 0.035);
+
+  disposables.forEach((d) => d.dispose());
   envScene.dispose();
   pmremGenerator.dispose();
 
@@ -169,6 +189,9 @@ export class TerrariumEngine {
   private shadowsDirty = true;
 
   private activeCameraTransition = false;
+  private keysDown = new Set<string>();
+  private lastReportedZoom = -1;
+  private lastZoomEmitTime = 0;
   private clock = new THREE.Clock();
   private frameId = 0;
   private disposed = false;
@@ -204,23 +227,24 @@ export class TerrariumEngine {
     this.scene = new THREE.Scene();
     this.envRT = buildConservatoryEnvironment(this.renderer);
     this.scene.environment = this.envRT.texture;
-    this.scene.environmentIntensity = 0.62;
+    this.scene.environmentIntensity = 0.72;
 
-    this.camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 160);
+    this.camera = new THREE.PerspectiveCamera(42, width / height, 0.08, 420);
     this.camera.position.set(...MENU_CAMERA.pos);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.target.set(...MENU_CAMERA.target);
     this.controls.enableDamping = !this.isSoftwareGl;
-    this.controls.dampingFactor = 0.055;
-    this.controls.minDistance = 0.45;
-    this.controls.maxDistance = 28.5;
-    this.controls.zoomSpeed = 1.15;
-    this.controls.minPolarAngle = 0.12;
-    this.controls.maxPolarAngle = Math.PI * 0.492;
+    this.controls.dampingFactor = 0.075;
+    this.controls.minDistance = CAMERA_MIN_DIST;
+    this.controls.maxDistance = CAMERA_MAX_DIST;
+    this.controls.zoomSpeed = 1.45;
+    this.controls.minPolarAngle = 0.08;
+    this.controls.maxPolarAngle = Math.PI * 0.72;
     this.controls.enablePan = true;
-    this.controls.panSpeed = 0.72;
-    this.controls.rotateSpeed = 0.72;
+    this.controls.screenSpacePanning = true;
+    this.controls.panSpeed = 0.92;
+    this.controls.rotateSpeed = 0.85;
     this.controls.autoRotate = !this.isSoftwareGl;
     this.controls.autoRotateSpeed = 0.42;
     this.controls.addEventListener('start', () => {
@@ -293,6 +317,9 @@ export class TerrariumEngine {
 
   private bindEvents() {
     window.addEventListener('resize', this.onResize);
+    window.addEventListener('keydown', this.onKeyDown);
+    window.addEventListener('keyup', this.onKeyUp);
+    window.addEventListener('blur', this.onWindowBlur);
     const dom = this.renderer.domElement;
     dom.addEventListener('pointerdown', this.onPointerDown);
     dom.addEventListener('pointermove', this.onPointerMove);
@@ -300,6 +327,40 @@ export class TerrariumEngine {
     window.addEventListener('pointerup', this.onPointerUp);
     dom.addEventListener('webglcontextlost', this.onContextLost);
   }
+
+  private onKeyDown = (e: KeyboardEvent) => {
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+    if (this.menuMode || e.metaKey || e.ctrlKey || e.altKey) return;
+    const key = e.key.toLowerCase();
+    if (key === '=' || key === '+') {
+      this.zoomBy(0.76);
+      return;
+    }
+    if (key === '-' || key === '_') {
+      this.zoomBy(1.32);
+      return;
+    }
+    if (
+      key === 'w' ||
+      key === 'a' ||
+      key === 's' ||
+      key === 'd' ||
+      key === 'arrowup' ||
+      key === 'arrowdown' ||
+      key === 'arrowleft' ||
+      key === 'arrowright'
+    ) {
+      this.keysDown.add(key);
+    }
+  };
+
+  private onKeyUp = (e: KeyboardEvent) => {
+    this.keysDown.delete(e.key.toLowerCase());
+  };
+
+  private onWindowBlur = () => {
+    this.keysDown.clear();
+  };
 
   private getTargetPixelRatio(): number {
     if (this.isSoftwareGl) return 1;
@@ -357,9 +418,12 @@ export class TerrariumEngine {
       if (managed) {
         const y = groundHeightAt(managed.data.x, managed.data.z) + 0.28;
         _camGoalTarget.set(managed.data.x, y, managed.data.z);
-        _focusDir.copy(this.camera.position).sub(this.controls.target).normalize();
-        _camGoalPos.copy(_camGoalTarget).addScaledVector(_focusDir, 1.85);
-        _camGoalPos.y = Math.max(y + 0.45, _camGoalPos.y);
+        _focusDir.copy(this.camera.position).sub(this.controls.target);
+        const curD = _focusDir.length();
+        _focusDir.normalize();
+        const targetDist = curD < 2.6 ? 4.8 : 2.4;
+        _camGoalPos.copy(_camGoalTarget).addScaledVector(_focusDir, targetDist);
+        _camGoalPos.y = Math.max(y + 0.55, _camGoalPos.y);
         this.activeCameraTransition = true;
         this.callbacks.onSelectSpecimen(hitId);
         return;
@@ -369,8 +433,8 @@ export class TerrariumEngine {
     if (pt) {
       _camGoalTarget.set(pt.x, pt.y + 0.25, pt.z);
       _focusDir.copy(this.camera.position).sub(this.controls.target).normalize();
-      _camGoalPos.copy(_camGoalTarget).addScaledVector(_focusDir, 2.2);
-      _camGoalPos.y = Math.max(pt.y + 0.55, _camGoalPos.y);
+      _camGoalPos.copy(_camGoalTarget).addScaledVector(_focusDir, 3.4);
+      _camGoalPos.y = Math.max(pt.y + 0.65, _camGoalPos.y);
       this.activeCameraTransition = true;
     }
   };
@@ -683,6 +747,32 @@ export class TerrariumEngine {
     this.activeCameraTransition = true;
   }
 
+  public zoomBy(scale: number) {
+    const srcPos = this.activeCameraTransition ? _camGoalPos : this.camera.position;
+    const srcTgt = this.activeCameraTransition ? _camGoalTarget : this.controls.target;
+    _camOffset.copy(srcPos).sub(srcTgt);
+    const curDist = Math.max(0.05, _camOffset.length());
+    const nextDist = THREE.MathUtils.clamp(curDist * scale, CAMERA_MIN_DIST, CAMERA_MAX_DIST);
+    _camOffset.normalize().multiplyScalar(nextDist);
+    _camGoalTarget.copy(srcTgt);
+    _camGoalPos.copy(srcTgt).add(_camOffset);
+    this.activeCameraTransition = true;
+  }
+
+  public setZoomNormalized(t: number) {
+    const clamped = THREE.MathUtils.clamp(t, 0, 1);
+    const targetDist = CAMERA_MAX_DIST * Math.pow(CAMERA_MIN_DIST / CAMERA_MAX_DIST, clamped);
+    const srcPos = this.activeCameraTransition ? _camGoalPos : this.camera.position;
+    const srcTgt = this.activeCameraTransition ? _camGoalTarget : this.controls.target;
+    _camOffset.copy(srcPos).sub(srcTgt);
+    if (_camOffset.lengthSq() < 0.0001) _camOffset.set(0.6, 0.4, 0.7);
+    _camOffset.normalize().multiplyScalar(targetDist);
+    _camGoalTarget.copy(srcTgt);
+    _camGoalPos.copy(srcTgt).add(_camOffset);
+    this.lastReportedZoom = clamped;
+    this.activeCameraTransition = true;
+  }
+
   public captureSnapshot(): string {
     this.renderer.render(this.scene, this.camera);
     return this.renderer.domElement.toDataURL('image/png');
@@ -696,8 +786,34 @@ export class TerrariumEngine {
       const dt = Math.min(rawDt, 0.05);
       const elapsed = this.clock.elapsedTime;
 
+      if (!this.menuMode && this.keysDown.size > 0) {
+        const fwd =
+          (this.keysDown.has('w') || this.keysDown.has('arrowup') ? 1 : 0) -
+          (this.keysDown.has('s') || this.keysDown.has('arrowdown') ? 1 : 0);
+        const right =
+          (this.keysDown.has('d') || this.keysDown.has('arrowright') ? 1 : 0) -
+          (this.keysDown.has('a') || this.keysDown.has('arrowleft') ? 1 : 0);
+        if (fwd !== 0 || right !== 0) {
+          this.activeCameraTransition = false;
+          this.camera.getWorldDirection(_panForward);
+          _panForward.y = 0;
+          if (_panForward.lengthSq() < 0.0001) _panForward.set(0, 0, -1);
+          _panForward.normalize();
+          _panRight.crossVectors(_panForward, _upVec).normalize();
+
+          const curDist = this.camera.position.distanceTo(this.controls.target);
+          const moveSpeed = THREE.MathUtils.clamp(curDist * 0.72, 2.2, 32.0) * dt;
+          _panDelta.set(0, 0, 0).addScaledVector(_panForward, fwd).addScaledVector(_panRight, right);
+          if (_panDelta.lengthSq() > 0) {
+            _panDelta.normalize().multiplyScalar(moveSpeed);
+            this.camera.position.add(_panDelta);
+            this.controls.target.add(_panDelta);
+          }
+        }
+      }
+
       if (this.activeCameraTransition) {
-        const k = 4.5;
+        const k = 5.4;
         this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, _camGoalPos.x, k, dt);
         this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, _camGoalPos.y, k, dt);
         this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, _camGoalPos.z, k, dt);
@@ -707,18 +823,61 @@ export class TerrariumEngine {
         this.controls.target.z = THREE.MathUtils.damp(this.controls.target.z, _camGoalTarget.z, k, dt);
 
         if (
-          this.camera.position.distanceToSquared(_camGoalPos) < 0.0015 &&
-          this.controls.target.distanceToSquared(_camGoalTarget) < 0.0015
+          this.camera.position.distanceToSquared(_camGoalPos) < 0.0012 &&
+          this.controls.target.distanceToSquared(_camGoalTarget) < 0.0012
         ) {
           this.activeCameraTransition = false;
         }
       }
 
+      // Clamp orbit target inside sanctuary world bounds & scale zoom/pan speed smoothly by distance
+      const targetR = Math.hypot(this.controls.target.x, this.controls.target.z);
+      if (targetR > 72.0) {
+        const inv = 72.0 / targetR;
+        this.controls.target.x *= inv;
+        this.controls.target.z *= inv;
+      }
+      this.controls.target.y = THREE.MathUtils.clamp(this.controls.target.y, -3.2, 20.0);
+
+      const camDist = this.camera.position.distanceTo(this.controls.target);
+      const distNorm = THREE.MathUtils.clamp((camDist - 1.0) / 70.0, 0, 1);
+      this.controls.zoomSpeed = THREE.MathUtils.lerp(1.05, 1.95, distNorm);
+      this.controls.panSpeed = THREE.MathUtils.lerp(0.62, 1.2, distNorm);
+
       this.controls.update();
 
+      // Floor collision clamp so tilting upward (maxPolarAngle > 90 deg) never clips under soil/bench/ground
+      const camX = this.camera.position.x;
+      const camZ = this.camera.position.z;
+      const camR = Math.hypot(camX, camZ);
+      let minCamY = -3.2;
+      if (camR < 7.95) {
+        minCamY = groundHeightAt(camX, camZ) + 0.35;
+      } else if (Math.abs(camX) < 14.2 && Math.abs(camZ) < 10.5 && this.camera.position.y > -0.4) {
+        minCamY = 0.25;
+      } else if (camR >= 22.8) {
+        minCamY = groundOuterY(camX, camZ) + 0.55;
+      }
+      if (this.camera.position.y < minCamY) {
+        this.camera.position.y = minCamY;
+      }
+
+      // Report normalized zoom cleanly (~10Hz max when settled/changed)
+      if (!this.activeCameraTransition && this.callbacks.onZoomChange && elapsed - this.lastZoomEmitTime > 0.09) {
+        const zNorm = THREE.MathUtils.clamp(
+          Math.log(Math.max(CAMERA_MIN_DIST, camDist) / CAMERA_MAX_DIST) / Math.log(CAMERA_MIN_DIST / CAMERA_MAX_DIST),
+          0,
+          1,
+        );
+        if (Math.abs(zNorm - this.lastReportedZoom) > 0.008) {
+          this.lastReportedZoom = zNorm;
+          this.lastZoomEmitTime = elapsed;
+          this.callbacks.onZoomChange(zNorm);
+        }
+      }
+
       // TARDIS "bigger on the inside" spatial FOV expansion when inside the glass dome
-      const camR = Math.hypot(this.camera.position.x, this.camera.position.z);
-      const isCamInside = camR < 3.1 && this.camera.position.y < 3.8 && this.camera.position.y > 0.25;
+      const isCamInside = camR < 7.65 && this.camera.position.y < 7.6 && this.camera.position.y > 0.35;
       if (isCamInside !== this.lastReportedInside) {
         this.lastReportedInside = isCamInside;
         this.callbacks.onInsideStateChange?.(isCamInside);
@@ -739,7 +898,7 @@ export class TerrariumEngine {
       const targetLift = this.glassVisible ? 0 : 1;
       if (Math.abs(this.glassLift - targetLift) > 0.002) {
         this.glassLift = THREE.MathUtils.damp(this.glassLift, targetLift, 7.0, dt);
-        this.vessel.glassDomeGroup.position.y = this.glassLift * 1.45;
+        this.vessel.glassDomeGroup.position.y = this.glassLift * 3.8;
         this.vessel.glassDomeGroup.visible = this.glassLift < 0.96;
         this.shadowsDirty = true;
       }
@@ -824,6 +983,9 @@ export class TerrariumEngine {
     clearTimeout(this.frameId);
 
     window.removeEventListener('resize', this.onResize);
+    window.removeEventListener('keydown', this.onKeyDown);
+    window.removeEventListener('keyup', this.onKeyUp);
+    window.removeEventListener('blur', this.onWindowBlur);
     window.removeEventListener('pointerup', this.onPointerUp);
     const dom = this.renderer.domElement;
     dom.removeEventListener('pointerdown', this.onPointerDown);

@@ -1,15 +1,15 @@
 import * as THREE from 'three';
 import type { ProceduralTextureSet } from './textures';
 
-export const VESSEL_OUTER_RADIUS = 3.25;
-export const VESSEL_INNER_RADIUS = 3.02;
+export const VESSEL_OUTER_RADIUS = 8.125;
+export const VESSEL_INNER_RADIUS = 7.55;
 export const BASIN_FLOOR_Y = 0.22;
-export const SOIL_RIM_Y = 0.56;
-export const WATER_LEVEL_Y = 0.49;
-const WALL_OUTER_RADIUS = VESSEL_OUTER_RADIUS - 0.03;
+export const SOIL_RIM_Y = 0.62;
+export const WATER_LEVEL_Y = 0.50;
+const WALL_OUTER_RADIUS = VESSEL_OUTER_RADIUS - 0.05;
 
-export const POOL_CENTER_X = 0.78;
-export const POOL_CENTER_Z = 0.82;
+export const POOL_CENTER_X = 1.95;
+export const POOL_CENTER_Z = 2.05;
 
 export function groundHeightAt(x: number, z: number): number {
   const ang = Math.atan2(z, x);
@@ -17,22 +17,29 @@ export function groundHeightAt(x: number, z: number): number {
   const octMaxR = (WALL_OUTER_RADIUS * Math.cos(Math.PI / 8)) / Math.cos(sec - Math.PI / 8);
   const rNorm = Math.min(1, Math.hypot(x, z) / octMaxR);
 
-  // TARDIS multi-tiered miniature valley: high mossy bluff, terraced ridge, and sunken forest tarn
-  const nwBluff = Math.exp(-((x + 1.05) ** 2 + (z + 0.95) ** 2) * 0.48) * 0.68;
-  const neRidge = Math.exp(-((x - 1.15) ** 2 + (z + 0.65) ** 2) * 0.62) * 0.4;
-  const swShelf = Math.exp(-((x + 0.95) ** 2 + (z - 0.9) ** 2) * 0.85) * 0.24;
+  // 2.5x expanded multi-tiered miniature valley: moss-covered high bluffs, terraced ridge, and sunken forest tarn
+  const nwBluff = Math.exp(-((x + 2.65) ** 2 + (z + 2.4) ** 2) * 0.082) * 1.24;
+  const neRidge = Math.exp(-((x - 2.9) ** 2 + (z + 1.65) ** 2) * 0.105) * 0.78;
+  const swShelf = Math.exp(-((x + 2.4) ** 2 + (z - 2.25) ** 2) * 0.135) * 0.48;
+  const seKnoll = Math.exp(-((x - 3.6) ** 2 + (z + 3.4) ** 2) * 0.14) * 0.58;
   const undulation =
-    Math.sin(x * 2.1 + 0.5) * Math.cos(z * 1.9 - 0.3) * 0.038 +
-    Math.sin(x * 4.2 - z * 3.5) * 0.014;
+    Math.sin(x * 0.85 + 0.5) * Math.cos(z * 0.76 - 0.3) * 0.085 +
+    Math.sin(x * 1.7 - z * 1.4) * 0.032;
 
-  const edgeFade = Math.max(0, 1 - Math.pow(rNorm, 3.0));
-  const baseY = SOIL_RIM_Y + (nwBluff + neRidge + swShelf + undulation) * edgeFade + 0.055 * (1 - rNorm);
-  const poolMask = Math.exp(-((x - POOL_CENTER_X) ** 2 + (z - POOL_CENTER_Z) ** 2) * 1.75) * edgeFade;
-  return THREE.MathUtils.lerp(baseY, SOIL_RIM_Y - 0.16, poolMask);
+  // Shallow feeder creek depression winding from NW highland toward the sunken tarn
+  const creekT = THREE.MathUtils.clamp((x + 1.8) / 3.8, 0, 1);
+  const creekZ = -1.6 + creekT * 3.6 + Math.sin(creekT * Math.PI) * 0.85;
+  const creekDist = Math.abs(z - creekZ);
+  const creekBed = x > -2.1 && x < 2.2 ? Math.exp(-(creekDist * creekDist) * 1.4) * 0.14 : 0;
+
+  const edgeFade = Math.max(0, 1 - Math.pow(rNorm, 3.2));
+  const baseY = SOIL_RIM_Y + (nwBluff + neRidge + swShelf + seKnoll + undulation - creekBed) * edgeFade + 0.11 * (1 - rNorm);
+  const poolMask = Math.exp(-((x - POOL_CENTER_X) ** 2 + (z - POOL_CENTER_Z) ** 2) * 0.28) * edgeFade;
+  return THREE.MathUtils.lerp(baseY, SOIL_RIM_Y - 0.24, poolMask);
 }
 
-export function clampToVessel(x: number, z: number, margin = 0.32): { x: number; z: number } {
-  const maxR = VESSEL_INNER_RADIUS * 0.92 - margin;
+export function clampToVessel(x: number, z: number, margin = 0.55): { x: number; z: number } {
+  const maxR = VESSEL_INNER_RADIUS * 0.94 - margin;
   const dist = Math.hypot(x, z);
   if (dist > maxR && dist > 1e-5) {
     const s = maxR / dist;
@@ -52,8 +59,8 @@ export function buildTerrainAssembly(textures: ProceduralTextureSet): TerrainAss
   const group = new THREE.Group();
   group.name = 'TerrariumSubstrate';
 
-  const radialSegs = 56;
-  const ringSegs = 34;
+  const radialSegs = 80;
+  const ringSegs = 52;
 
   const positions: number[] = [];
   const uvs: number[] = [];
@@ -68,10 +75,10 @@ export function buildTerrainAssembly(textures: ProceduralTextureSet): TerrainAss
   const pushVertex = (x: number, z: number) => {
     const y = groundHeightAt(x, z);
     positions.push(x, y, z);
-    uvs.push(x / (WALL_OUTER_RADIUS * 2) + 0.5, z / (WALL_OUTER_RADIUS * 2) + 0.5);
+    uvs.push((x / (WALL_OUTER_RADIUS * 2) + 0.5) * 2.5, (z / (WALL_OUTER_RADIUS * 2) + 0.5) * 2.5);
 
-    const wetFactor = THREE.MathUtils.clamp((WATER_LEVEL_Y + 0.045 - y) / 0.095, 0, 1);
-    const highFactor = THREE.MathUtils.clamp((y - SOIL_RIM_Y) / 0.45, 0, 1);
+    const wetFactor = THREE.MathUtils.clamp((WATER_LEVEL_Y + 0.065 - y) / 0.13, 0, 1);
+    const highFactor = THREE.MathUtils.clamp((y - SOIL_RIM_Y) / 0.92, 0, 1);
     tmpColor.copy(cMid).lerp(cPeak, highFactor).lerp(cWetPool, wetFactor);
     colors.push(tmpColor.r, tmpColor.g, tmpColor.b);
   };
@@ -121,11 +128,12 @@ export function buildTerrainAssembly(textures: ProceduralTextureSet): TerrainAss
   const soilMaterial = new THREE.MeshStandardMaterial({
     map: textures.soilAlbedo,
     normalMap: textures.soilNormal,
-    normalScale: new THREE.Vector2(1.15, 1.15),
+    normalScale: new THREE.Vector2(1.3, 1.3),
+    roughnessMap: textures.soilRoughness,
     vertexColors: true,
-    roughness: 0.92,
+    roughness: 1.0,
     metalness: 0.02,
-    envMapIntensity: 0.36,
+    envMapIntensity: 0.42,
   });
 
   const soilMesh = new THREE.Mesh(terrainGeo, soilMaterial);
@@ -135,8 +143,8 @@ export function buildTerrainAssembly(textures: ProceduralTextureSet): TerrainAss
   soilMesh.layers.enable(1);
   group.add(soilMesh);
 
-  // 2. Glistening Shallow Forest Tarn (Sunken Pond)
-  const waterGeo = new THREE.CircleGeometry(0.92, 48);
+  // 2. Glistening Shallow Forest Tarn (2.5x Expanded Sunken Pond)
+  const waterGeo = new THREE.CircleGeometry(2.35, 64);
   waterGeo.rotateX(-Math.PI / 2);
   const waterUniforms = {
     uTime: { value: 0 },
@@ -144,15 +152,15 @@ export function buildTerrainAssembly(textures: ProceduralTextureSet): TerrainAss
     uNight: { value: 0.35 },
   };
   const waterMat = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color('#193a35'),
+    color: new THREE.Color('#163834'),
     emissive: new THREE.Color('#0c3832'),
-    emissiveIntensity: 0.22,
-    roughness: 0.04,
+    emissiveIntensity: 0.24,
+    roughness: 0.035,
     metalness: 0.14,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.03,
+    clearcoatRoughness: 0.025,
     reflectivity: 1.0,
-    envMapIntensity: 2.1,
+    envMapIntensity: 2.3,
     transparent: true,
     opacity: 0.84,
     depthWrite: false,
@@ -168,17 +176,30 @@ export function buildTerrainAssembly(textures: ProceduralTextureSet): TerrainAss
         `#include <begin_vertex>
          vPoolPos = position.xz;
          float rDist = length(position.xz);
-         float ripple = sin(rDist * 22.0 - uTime * 3.4) * 0.0022 * (0.3 + uRain);
-         transformed.y += ripple;`,
+         float ripple = sin(rDist * 22.0 - uTime * 3.4) * 0.0020 * (0.3 + uRain);
+         float crossCap = cos(position.x * 18.0 + uTime * 2.1) * sin(position.z * 16.0 - uTime * 1.9) * 0.0012;
+         transformed.y += ripple + crossCap;`,
       );
     shader.fragmentShader =
       `uniform float uTime;\nuniform float uRain;\nuniform float uNight;\nvarying vec2 vPoolPos;\n` +
-      shader.fragmentShader.replace(
-        '#include <roughnessmap_fragment>',
-        `#include <roughnessmap_fragment>
-         float wRing = sin(length(vPoolPos) * 28.0 - uTime * 3.8) * 0.5 + 0.5;
-         roughnessFactor = clamp(roughnessFactor + wRing * 0.03 * (0.2 + uRain), 0.02, 0.22);`,
-      );
+      shader.fragmentShader
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+           float c1 = sin(vPoolPos.x * 16.0 + uTime * 1.8) * cos(vPoolPos.y * 15.0 - uTime * 1.5);
+           float c2 = sin((vPoolPos.x + vPoolPos.y) * 19.0 - uTime * 2.1);
+           float caustic = pow(clamp((c1 + c2) * 0.36 + 0.52, 0.0, 1.0), 3.0);
+           float edgeFade = smoothstep(2.35, 0.78, length(vPoolPos));
+           diffuseColor.rgb += vec3(0.08, 0.16, 0.13) * caustic * edgeFade;
+           diffuseColor.a = clamp(0.68 + edgeFade * 0.22, 0.55, 0.90);`,
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `#include <roughnessmap_fragment>
+           float wRing = sin(length(vPoolPos) * 18.0 - uTime * 3.8) * 0.5 + 0.5;
+           float wMicro = sin(vPoolPos.x * 22.0 + uTime * 2.7) * cos(vPoolPos.y * 20.0 - uTime * 2.2) * 0.5 + 0.5;
+           roughnessFactor = clamp(roughnessFactor + (wRing * 0.65 + wMicro * 0.35) * 0.032 * (0.25 + uRain), 0.015, 0.2);`,
+        );
   };
   const waterMesh = new THREE.Mesh(waterGeo, waterMat);
   waterMesh.position.set(POOL_CENTER_X, WATER_LEVEL_Y, POOL_CENTER_Z);
@@ -201,13 +222,14 @@ export function buildTerrainAssembly(textures: ProceduralTextureSet): TerrainAss
   soilWallGeo.rotateY(Math.PI / 8);
   const sideUv = soilWallGeo.attributes.uv as THREE.BufferAttribute;
   for (let i = 0; i < sideUv.count; i++) {
-    sideUv.setXY(i, sideUv.getX(i) * 3.2, sideUv.getY(i) * 0.24);
+    sideUv.setXY(i, sideUv.getX(i) * 6.5, sideUv.getY(i) * 0.28);
   }
   const soilWallMat = new THREE.MeshStandardMaterial({
     map: textures.soilAlbedo,
-    bumpMap: textures.soilBump,
-    bumpScale: 0.025,
-    roughness: 0.94,
+    normalMap: textures.soilNormal,
+    normalScale: new THREE.Vector2(1.05, 1.05),
+    roughnessMap: textures.soilRoughness,
+    roughness: 1.0,
     color: new THREE.Color('#96806a'),
     envMapIntensity: 0.35,
     side: THREE.DoubleSide,
@@ -217,9 +239,9 @@ export function buildTerrainAssembly(textures: ProceduralTextureSet): TerrainAss
   group.add(soilWall);
 
   const charcoalGeo = new THREE.CylinderGeometry(
-    wallCircumRadius - 0.003,
-    wallCircumRadius - 0.003,
-    0.056,
+    wallCircumRadius - 0.004,
+    wallCircumRadius - 0.004,
+    0.068,
     8,
     1,
     true,
@@ -236,26 +258,28 @@ export function buildTerrainAssembly(textures: ProceduralTextureSet): TerrainAss
   charcoalBand.position.y = BASIN_FLOOR_Y + 0.132;
   group.add(charcoalBand);
 
-  // 4. Instanced Drainage Pebbles tucked tightly inside glass rim
-  const pebbleGeo = new THREE.DodecahedronGeometry(0.068, 1);
+  // 4. Instanced Drainage Pebbles tucked tightly inside 2.5x glass rim
+  const pebbleGeo = new THREE.DodecahedronGeometry(0.115, 1);
   const pebbleMat = new THREE.MeshStandardMaterial({
     map: textures.stoneAlbedo,
-    roughness: 0.55,
+    normalMap: textures.stoneNormal,
+    normalScale: new THREE.Vector2(0.95, 0.95),
+    roughness: 0.52,
     metalness: 0.05,
-    envMapIntensity: 0.5,
+    envMapIntensity: 0.55,
   });
-  const pebbleCount = 136;
+  const pebbleCount = 340;
   const pebbles = new THREE.InstancedMesh(pebbleGeo, pebbleMat, pebbleCount);
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
   const pebblePalette = ['#68655e', '#4c5150', '#837b6c', '#57534c', '#3c403e'];
 
   for (let i = 0; i < pebbleCount; i++) {
-    const angle = (i / pebbleCount) * Math.PI * 2 + (i % 2) * 0.025;
+    const angle = (i / pebbleCount) * Math.PI * 2 + (i % 2) * 0.015;
     const sector = (((angle - Math.PI / 8) % (Math.PI / 4)) + Math.PI / 4) % (Math.PI / 4);
     const octScale = Math.cos(Math.PI / 8) / Math.cos(sector - Math.PI / 8);
-    const r = (wallCircumRadius - 0.095 - (i % 2) * 0.05) * octScale;
-    const py = BASIN_FLOOR_Y + 0.048 + ((i * 17) % 5) * 0.013;
+    const r = (wallCircumRadius - 0.16 - (i % 2) * 0.085) * octScale;
+    const py = BASIN_FLOOR_Y + 0.055 + ((i * 17) % 5) * 0.015;
 
     dummy.position.set(Math.cos(angle) * r, py, Math.sin(angle) * r);
     dummy.rotation.set(i * 0.7, i * 1.3, i * 0.4);
@@ -271,32 +295,32 @@ export function buildTerrainAssembly(textures: ProceduralTextureSet): TerrainAss
   pebbles.computeBoundingSphere();
   group.add(pebbles);
 
-  // 5. Instanced Forest Floor Micro-Detail (bark chips, fallen leaves, shoreline cobbles)
-  const litterGeo = new THREE.IcosahedronGeometry(0.03, 0);
+  // 5. Instanced Forest Floor Micro-Detail (bark chips, fallen leaves, shoreline cobbles across 2.5x basin)
+  const litterGeo = new THREE.IcosahedronGeometry(0.052, 0);
   const litterMat = new THREE.MeshStandardMaterial({
     roughness: 0.78,
     metalness: 0.04,
     envMapIntensity: 0.4,
   });
-  const litterCount = 200;
+  const litterCount = 520;
   const litter = new THREE.InstancedMesh(litterGeo, litterMat, litterCount);
   const litterColors = ['#4a321e', '#614328', '#334427', '#5a554e', '#3e4340'];
 
   for (let i = 0; i < litterCount; i++) {
-    const t = ((i * 73) % 199) / 199;
+    const t = ((i * 137) % 519) / 519;
     const ang = i * 2.39996;
-    const rad = Math.sqrt(t) * (VESSEL_INNER_RADIUS * 0.9);
+    const rad = Math.sqrt(t) * (VESSEL_INNER_RADIUS * 0.91);
     const lx = Math.cos(ang) * rad;
     const lz = Math.sin(ang) * rad;
     const ly = groundHeightAt(lx, lz);
-    const isPoolRim = Math.hypot(lx - POOL_CENTER_X, lz - POOL_CENTER_Z) < 1.05;
+    const isPoolRim = Math.hypot(lx - POOL_CENTER_X, lz - POOL_CENTER_Z) < 2.65;
 
-    dummy.position.set(lx, ly + 0.008, lz);
+    dummy.position.set(lx, ly + 0.014, lz);
     dummy.rotation.set(i * 0.5, ang, i * 0.9);
     dummy.scale.set(
-      isPoolRim ? 1.55 : 1.1 + (i % 3) * 0.35,
-      isPoolRim ? 0.55 : 0.22,
-      isPoolRim ? 1.3 : 0.75 + (i % 2) * 0.35,
+      isPoolRim ? 1.65 : 1.15 + (i % 3) * 0.35,
+      isPoolRim ? 0.58 : 0.24,
+      isPoolRim ? 1.35 : 0.78 + (i % 2) * 0.35,
     );
     dummy.updateMatrix();
     litter.setMatrixAt(i, dummy.matrix);
@@ -309,16 +333,16 @@ export function buildTerrainAssembly(textures: ProceduralTextureSet): TerrainAss
   litter.receiveShadow = true;
   group.add(litter);
 
-  // 6. Enchanted Glowing Fairy-Cap Mushrooms (TARDIS pocket-forest bioluminescence)
-  const shroomCount = 28;
-  const shroomStemGeo = new THREE.CylinderGeometry(0.006, 0.011, 0.075, 6);
-  shroomStemGeo.translate(0, 0.0375, 0);
+  // 6. Enchanted Glowing Fairy-Cap Mushrooms (2.5x pocket-forest bioluminescence)
+  const shroomCount = 72;
+  const shroomStemGeo = new THREE.CylinderGeometry(0.011, 0.018, 0.13, 6);
+  shroomStemGeo.translate(0, 0.065, 0);
   const shroomStemMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color('#cfc4a8'),
     roughness: 0.72,
   });
-  const shroomCapGeo = new THREE.SphereGeometry(0.026, 10, 7, 0, Math.PI * 2, 0, Math.PI * 0.58);
-  shroomCapGeo.translate(0, 0.07, 0);
+  const shroomCapGeo = new THREE.SphereGeometry(0.046, 10, 7, 0, Math.PI * 2, 0, Math.PI * 0.58);
+  shroomCapGeo.translate(0, 0.125, 0);
   const shroomCapMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color('#4aa38b'),
     emissive: new THREE.Color('#5eead4'),
@@ -331,25 +355,30 @@ export function buildTerrainAssembly(textures: ProceduralTextureSet): TerrainAss
   const capPalette = ['#68d4b8', '#e3b564', '#7ad1df', '#96d97e'];
 
   const shroomClusters = [
-    [-0.95, -0.55],
-    [-1.25, -0.82],
-    [-0.42, 0.65],
-    [0.12, 0.92],
-    [1.35, -0.35],
-    [-0.85, 1.15],
-    [0.35, -1.05],
+    [-2.4, -1.35],
+    [-3.2, -2.05],
+    [-1.05, 1.6],
+    [0.32, 2.3],
+    [3.4, -0.88],
+    [-2.15, 2.85],
+    [0.88, -2.65],
+    [-4.35, 0.45],
+    [4.45, 0.95],
+    [2.1, -4.1],
+    [-3.6, 3.3],
+    [4.1, -3.2],
   ];
 
   for (let i = 0; i < shroomCount; i++) {
     const cluster = shroomClusters[i % shroomClusters.length];
     const ang = i * 2.2 + (i % 3);
-    const offR = 0.05 + (i % 4) * 0.055;
+    const offR = 0.08 + (i % 5) * 0.095;
     const sx = cluster[0] + Math.cos(ang) * offR;
     const sz = cluster[1] + Math.sin(ang) * offR;
     const sy = groundHeightAt(sx, sz);
-    const sc = 0.72 + ((i * 19) % 10) * 0.08;
+    const sc = 0.8 + ((i * 19) % 10) * 0.09;
 
-    dummy.position.set(sx, sy - 0.005, sz);
+    dummy.position.set(sx, sy - 0.008, sz);
     dummy.rotation.set(((i % 3) - 1) * 0.14, ang, (((i + 1) % 3) - 1) * 0.12);
     dummy.scale.setScalar(sc);
     dummy.updateMatrix();

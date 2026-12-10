@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { buildOuterSanctuary, groundOuterY, TARN_CENTER_X, TARN_CENTER_Z } from './outerSanctuary';
 import { buildOuterWoodlandTrees } from './outerTrees';
 import { BASIN_FLOOR_Y, VESSEL_OUTER_RADIUS } from './terrain';
 import type { ProceduralTextureSet } from './textures';
+import { buildHogwartsAssets } from './hogwartsAssets';
+import { buildYuleDecor } from './yuleDecor';
 
 export interface VesselAssembly {
   root: THREE.Group;
@@ -68,9 +71,9 @@ export function buildWardianVessel(
   root.name = 'WardianWorld';
 
   // 1. Grand Oiled Walnut & Aged Oak Herbology Workbench + Flagstone Floor
-  const benchW = 15.6;
-  const benchD = 10.8;
-  const benchH = 0.28;
+  const benchW = 28.0;
+  const benchD = 20.6;
+  const benchH = 0.42;
 
   const walnutMat = new THREE.MeshStandardMaterial({
     map: textures.tableAlbedo,
@@ -91,10 +94,13 @@ export function buildWardianVessel(
   root.add(bench);
 
   const ironMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#1a1e1d'),
-    roughness: 0.64,
-    metalness: 0.58,
-    envMapIntensity: 0.45,
+    color: new THREE.Color('#1c201f'),
+    roughnessMap: textures.metalRoughness,
+    normalMap: textures.metalNormal,
+    normalScale: new THREE.Vector2(0.28, 0.28),
+    roughness: 1.0,
+    metalness: 0.62,
+    envMapIntensity: 0.58,
   });
 
   const darkTrimWoodMat = new THREE.MeshStandardMaterial({
@@ -106,17 +112,17 @@ export function buildWardianVessel(
 
   // Recessed chamfered oak edge molding & heavy iron corner braces on workbench
   const trimGeos: THREE.BufferGeometry[] = [];
-  const frontBackRail = new THREE.BoxGeometry(benchW + 0.14, 0.09, 0.11);
-  [benchD * 0.5 + 0.02, -benchD * 0.5 - 0.02].forEach((zPos) => {
+  const frontBackRail = new THREE.BoxGeometry(benchW + 0.24, 0.14, 0.18);
+  [benchD * 0.5 + 0.03, -benchD * 0.5 - 0.03].forEach((zPos) => {
     const rail = frontBackRail.clone();
-    rail.translate(0, -0.055, zPos);
+    rail.translate(0, -0.085, zPos);
     trimGeos.push(normalizeForMerge(rail));
   });
   frontBackRail.dispose();
-  const sideRail = new THREE.BoxGeometry(0.11, 0.09, benchD + 0.14);
-  [benchW * 0.5 + 0.02, -benchW * 0.5 - 0.02].forEach((xPos) => {
+  const sideRail = new THREE.BoxGeometry(0.18, 0.14, benchD + 0.24);
+  [benchW * 0.5 + 0.03, -benchW * 0.5 - 0.03].forEach((xPos) => {
     const rail = sideRail.clone();
-    rail.translate(xPos, -0.055, 0);
+    rail.translate(xPos, -0.085, 0);
     trimGeos.push(normalizeForMerge(rail));
   });
   sideRail.dispose();
@@ -128,11 +134,11 @@ export function buildWardianVessel(
   }
 
   const benchFrameGeos: THREE.BufferGeometry[] = [];
-  const apron = new THREE.BoxGeometry(benchW - 0.5, 0.24, benchD - 0.5);
-  apron.translate(0, -benchH - 0.12, 0);
+  const apron = new THREE.BoxGeometry(benchW - 0.8, 0.36, benchD - 0.8);
+  apron.translate(0, -benchH - 0.18, 0);
   benchFrameGeos.push(normalizeForMerge(apron));
 
-  // Corner iron brackets, stretchers & sturdy legs
+  // Corner iron brackets, stretchers & sturdy legs reaching FLOOR_Y = -3.6
   const legOffsets = [
     [-benchW * 0.44, -benchD * 0.42],
     [benchW * 0.44, -benchD * 0.42],
@@ -140,99 +146,332 @@ export function buildWardianVessel(
     [benchW * 0.44, benchD * 0.42],
   ];
   legOffsets.forEach(([lx, lz]) => {
-    const leg = new THREE.BoxGeometry(0.24, 1.92, 0.24);
-    leg.translate(lx, -benchH - 0.96, lz);
+    const leg = new THREE.BoxGeometry(0.42, 3.12, 0.42);
+    leg.translate(lx, -benchH - 1.56, lz);
     benchFrameGeos.push(normalizeForMerge(leg));
 
-    const footPad = new THREE.BoxGeometry(0.36, 0.1, 0.36);
-    footPad.translate(lx, -2.15, lz);
+    const footPad = new THREE.BoxGeometry(0.62, 0.14, 0.62);
+    footPad.translate(lx, -3.53, lz);
     benchFrameGeos.push(normalizeForMerge(footPad));
   });
   // Lower H-stretcher tie beams
-  const longStretcher = new THREE.BoxGeometry(benchW * 0.88, 0.12, 0.12);
-  longStretcher.translate(0, -1.65, 0);
+  const longStretcher = new THREE.BoxGeometry(benchW * 0.88, 0.18, 0.18);
+  longStretcher.translate(0, -2.65, 0);
   benchFrameGeos.push(normalizeForMerge(longStretcher));
   [-benchW * 0.44, benchW * 0.44].forEach((lx) => {
-    const sideStretcher = new THREE.BoxGeometry(0.12, 0.12, benchD * 0.84);
-    sideStretcher.translate(lx, -1.65, 0);
+    const sideStretcher = new THREE.BoxGeometry(0.18, 0.18, benchD * 0.84);
+    sideStretcher.translate(lx, -2.65, 0);
     benchFrameGeos.push(normalizeForMerge(sideStretcher));
   });
   const mergedBenchFrame = safeMerge(benchFrameGeos);
   if (mergedBenchFrame) root.add(new THREE.Mesh(mergedBenchFrame, ironMat));
 
-  // Greenhouse Flagstone Floor + Outer Moorland Skirt
+  // Greenhouse Flagstone Floor + Architectural Slate & Brass Compass Pavement + Outer Snow Terrain
+  const snowUniforms = {
+    uTime: { value: 0 },
+    uNight: { value: 0.35 },
+  };
+
   const floorMat = new THREE.MeshStandardMaterial({
     map: textures.conservatoryFloorAlbedo,
-    bumpMap: textures.conservatoryFloorBump,
-    bumpScale: 0.028,
-    color: new THREE.Color('#8e9489'),
-    roughness: 0.9,
-    metalness: 0.04,
-    envMapIntensity: 0.22,
+    normalMap: textures.conservatoryFloorNormal,
+    normalScale: new THREE.Vector2(1.45, 1.45),
+    roughnessMap: textures.conservatoryFloorRoughness,
+    color: new THREE.Color('#9ea498'),
+    roughness: 0.96,
+    metalness: 0.05,
+    envMapIntensity: 0.48,
   });
-  const studioFloorGeo = new THREE.CircleGeometry(11.6, 24);
+  floorMat.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      `varying vec3 vFloorLocalPos;\n` +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>\n vFloorLocalPos = position;`,
+      );
+    shader.fragmentShader =
+      `varying vec3 vFloorLocalPos;\n` +
+      shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+         float fRad = length(vFloorLocalPos.xz);
+         float edgeAo = smoothstep(23.1, 19.6, fRad);
+         float benchBounce = exp(-fRad * fRad * 0.008) * 0.14;
+         diffuseColor.rgb *= (0.78 + 0.22 * edgeAo);
+         diffuseColor.rgb += vec3(0.08, 0.055, 0.03) * benchBounce;`,
+      );
+  };
+  const studioFloorGeo = new THREE.CircleGeometry(23.2, 64);
   studioFloorGeo.rotateX(-Math.PI / 2);
   const studioFloor = new THREE.Mesh(studioFloorGeo, floorMat);
-  studioFloor.position.y = -2.2;
+  studioFloor.position.y = -3.6;
   studioFloor.receiveShadow = true;
   root.add(studioFloor);
 
-  // Undulating Twilight Moorland / Woodland Ground with Light Frost & Snow Drifts extending to far horizon
-  const outerGroundGeo = new THREE.RingGeometry(11.3, 74.0, 56, 16);
-  outerGroundGeo.rotateX(-Math.PI / 2);
-  const ogPos = outerGroundGeo.attributes.position as THREE.BufferAttribute;
-  const ogColors = new Float32Array(ogPos.count * 3);
+  // Sculpted Honed Slate Floor Borders, North Hearth Threshold Apron & Brass Compass Medallion around Terrarium Bench
+  const floorSlateMat = new THREE.MeshStandardMaterial({
+    map: textures.conservatoryFloorAlbedo,
+    normalMap: textures.conservatoryFloorNormal,
+    normalScale: new THREE.Vector2(1.15, 1.15),
+    roughnessMap: textures.conservatoryFloorRoughness,
+    color: new THREE.Color('#646d66'),
+    roughness: 0.78,
+    metalness: 0.08,
+    envMapIntensity: 0.56,
+  });
+  const floorSlateGeos: THREE.BufferGeometry[] = [];
+  const floorBrassGeos: THREE.BufferGeometry[] = [];
+
+  const innerCurbRing = new THREE.RingGeometry(8.8, 9.25, 32);
+  innerCurbRing.rotateX(-Math.PI / 2);
+  innerCurbRing.translate(0, -3.588, 0);
+  floorSlateGeos.push(normalizeForMerge(innerCurbRing));
+
+  const outerMedallionSlab = new THREE.RingGeometry(12.2, 12.85, 32);
+  outerMedallionSlab.rotateX(-Math.PI / 2);
+  outerMedallionSlab.translate(0, -3.588, 0);
+  floorSlateGeos.push(normalizeForMerge(outerMedallionSlab));
+
+  const wallSkirtApron = new THREE.RingGeometry(20.2, 22.85, 32);
+  wallSkirtApron.rotateX(-Math.PI / 2);
+  wallSkirtApron.rotateY(Math.PI / 12);
+  wallSkirtApron.translate(0, -3.592, 0);
+  floorSlateGeos.push(normalizeForMerge(wallSkirtApron));
+
+  // Staggered beveled limestone/slate threshold apron leading to the North Oak Double Doors
+  const apronSlabShape = (w: number, d: number) => {
+    const s = new THREE.Shape();
+    const hw = w * 0.5;
+    const hd = d * 0.5;
+    s.moveTo(-hw, -hd);
+    s.lineTo(hw, -hd);
+    s.lineTo(hw, hd);
+    s.lineTo(-hw, hd);
+    s.closePath();
+    const g = new THREE.ExtrudeGeometry(s, {
+      depth: 0.05,
+      bevelEnabled: true,
+      bevelThickness: 0.018,
+      bevelSize: 0.04,
+      bevelSegments: 2,
+    });
+    g.rotateX(-Math.PI / 2);
+    return g;
+  };
+  for (let row = 0; row < 4; row++) {
+    const rowZ = -13.8 - row * 2.15;
+    const cols = row % 2 === 0 ? [-2.05, 0.0, 2.05] : [-2.8, -0.95, 0.95, 2.8];
+    const slabW = row % 2 === 0 ? 1.88 : 1.68;
+    cols.forEach((sx) => {
+      const slab = apronSlabShape(slabW, 1.92);
+      slab.translate(sx, -3.605, rowZ);
+      floorSlateGeos.push(normalizeForMerge(slab));
+    });
+  }
+
+  // Concentric aged-brass compass rings, 12 radial alignment rays & bay diamond rosettes
+  [9.02, 12.52].forEach((rVal) => {
+    const ring = new THREE.RingGeometry(rVal - 0.14, rVal + 0.14, 64);
+    ring.rotateX(-Math.PI / 2);
+    ring.translate(0, -3.58, 0);
+    floorBrassGeos.push(normalizeForMerge(ring));
+  });
+  for (let i = 0; i < 12; i++) {
+    const ang = (i / 12) * Math.PI * 2 + Math.PI / 12;
+    const ray = new THREE.BoxGeometry(0.1, 0.022, 10.6);
+    ray.rotateY(-ang + Math.PI / 2);
+    ray.translate(Math.cos(ang) * 14.4, -3.584, Math.sin(ang) * 14.4);
+    floorBrassGeos.push(normalizeForMerge(ray));
+
+    const midAng = ang + Math.PI / 12;
+    const diamond = new THREE.BoxGeometry(0.44, 0.026, 0.44);
+    diamond.rotateY(-midAng + Math.PI / 4);
+    diamond.translate(Math.cos(midAng) * 10.8, -3.582, Math.sin(midAng) * 10.8);
+    floorBrassGeos.push(normalizeForMerge(diamond));
+
+    const curbBlock = apronSlabShape(2.75, 1.05);
+    curbBlock.rotateY(-midAng + Math.PI / 2);
+    curbBlock.translate(Math.cos(midAng) * 21.1, -3.592, Math.sin(midAng) * 21.1);
+    floorSlateGeos.push(normalizeForMerge(curbBlock));
+  }
+
+  const mergedFloorSlate = safeMerge(floorSlateGeos);
+  if (mergedFloorSlate) {
+    const fsm = new THREE.Mesh(mergedFloorSlate, floorSlateMat);
+    fsm.receiveShadow = true;
+    root.add(fsm);
+  }
+  const floorRingMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#8e7242'),
+    normalMap: textures.metalNormal,
+    normalScale: new THREE.Vector2(0.3, 0.3),
+    roughnessMap: textures.metalRoughness,
+    roughness: 0.44,
+    metalness: 0.84,
+    envMapIntensity: 0.95,
+  });
+  const mergedFloorBrass = safeMerge(floorBrassGeos);
+  if (mergedFloorBrass) {
+    const fbm = new THREE.Mesh(mergedFloorBrass, floorRingMat);
+    fbm.receiveShadow = true;
+    root.add(fbm);
+  }
+
+  // High-Resolution Non-Linear Concentric Winter Terrain & Crystalline Snowdrift Ground Shader (extends to r = 170)
+  const ogSegsA = 144;
+  const ogSegsR = 64;
+  const ogPositions: number[] = [];
+  const ogUvs: number[] = [];
+  const ogColors: number[] = [];
+  const ogSnowMask: number[] = [];
+  const ogIndices: number[] = [];
+
   const _ogColA = new THREE.Color('#18211a');
-  const _ogColMoss = new THREE.Color('#232e23');
-  const _ogColSnow = new THREE.Color('#9fb3be');
+  const _ogColMoss = new THREE.Color('#253124');
+  const _ogColSnow = new THREE.Color('#d4e1ec');
+  const _ogColPath = new THREE.Color('#3a403c');
   const _ogTmp = new THREE.Color();
 
-  for (let i = 0; i < ogPos.count; i++) {
-    const ox = ogPos.getX(i);
-    const oz = ogPos.getZ(i);
-    const dist = Math.hypot(ox, oz);
-    const hillWave = 0.65 + 0.55 * Math.sin(ox * 0.21) * Math.cos(oz * 0.19);
-    const ridgeWave = Math.sin(ox * 0.12 + oz * 0.08) * 0.5 + 0.5;
-    const hill = Math.min(
-      5.2,
-      Math.max(0, (dist - 12.6) * 0.12) * hillWave + Math.max(0, dist - 22) * 0.055 * ridgeWave,
-    );
-    ogPos.setY(i, -2.25 + hill);
+  for (let rIdx = 0; rIdx <= ogSegsR; rIdx++) {
+    const t = rIdx / ogSegsR;
+    const rad = 22.5 + Math.pow(t, 1.85) * 147.5;
+    for (let aIdx = 0; aIdx <= ogSegsA; aIdx++) {
+      const ang = (aIdx / ogSegsA) * Math.PI * 2;
+      const ox = Math.cos(ang) * rad;
+      const oz = Math.sin(ang) * rad;
+      const dist = Math.hypot(ox, oz);
 
-    // Subtle patchy frost and light snow dusting across hollows and outer hills
-    const patchNoise =
-      Math.sin(ox * 0.48 + 1.1) * Math.cos(oz * 0.44 - 0.7) * 0.5 +
-      Math.sin((ox + oz) * 0.25) * 0.5;
-    const snowMix = THREE.MathUtils.clamp((patchNoise * 0.45 + 0.28) * THREE.MathUtils.smoothstep(dist, 11.4, 17.5), 0.08, 0.72);
-    _ogTmp.copy(_ogColA).lerp(_ogColMoss, 0.4 + 0.4 * Math.sin(ox * 0.35)).lerp(_ogColSnow, snowMix);
-    ogColors[i * 3] = _ogTmp.r;
-    ogColors[i * 3 + 1] = _ogTmp.g;
-    ogColors[i * 3 + 2] = _ogTmp.b;
+      // Compute path/sleigh/tarn clearings so snowbanks stay off paved walkways & pond basin
+      const pathCenterX = Math.sin((-oz - 24.0) * 0.085) * 1.4;
+      const isWalk = oz < -22.0 && oz > -66.0 ? 1 - THREE.MathUtils.smoothstep(Math.abs(ox - pathCenterX), 1.6, 3.6) : 0;
+      const spurT = THREE.MathUtils.clamp((ox - 3.2) / 25.0, 0, 1);
+      const spurZ = -27.5 + spurT * 1.5 + Math.sin(spurT * Math.PI) * 3.8;
+      const isSpur = ox > 2.6 && ox < 29.0 ? 1 - THREE.MathUtils.smoothstep(Math.abs(oz - spurZ), 1.4, 3.0) : 0;
+      const isSleigh = Math.exp(-((ox - -6.8) ** 2 + (oz - -29.0) ** 2) / 5.5);
+      const tarnRim = Math.exp(-((ox - TARN_CENTER_X) ** 2 + (oz - TARN_CENTER_Z) ** 2) / 108.0);
+      const clearMask = THREE.MathUtils.clamp(Math.max(isWalk, isSpur, isSleigh, tarnRim), 0, 1);
+
+      const driftRelief =
+        (Math.sin(ox * 0.24 + 0.6) * Math.cos(oz * 0.22 - 0.5) * 0.14 +
+          Math.sin((ox - oz) * 0.14) * 0.085) *
+        (1 - clearMask * 0.94) *
+        THREE.MathUtils.smoothstep(dist, 22.8, 28.0);
+      const oy = groundOuterY(ox, oz) + driftRelief;
+
+      ogPositions.push(ox, oy, oz);
+      ogUvs.push(ox * 0.08, oz * 0.08);
+
+      const patchNoise =
+        Math.sin(ox * 0.25 + 1.1) * Math.cos(oz * 0.23 - 0.7) * 0.5 +
+        Math.sin((ox + oz) * 0.14) * 0.5;
+      const baseSnow = THREE.MathUtils.clamp(
+        (patchNoise * 0.36 + 0.64) * THREE.MathUtils.smoothstep(dist, 22.6, 30.0),
+        0.18,
+        0.98,
+      );
+      const snowAmount = baseSnow * (1 - clearMask * 0.78);
+      ogSnowMask.push(snowAmount);
+
+      _ogTmp
+        .copy(_ogColA)
+        .lerp(_ogColMoss, 0.42 + 0.38 * Math.sin(ox * 0.2))
+        .lerp(_ogColSnow, snowAmount);
+      if (isWalk > 0.01 || isSpur > 0.01) {
+        _ogTmp.lerp(_ogColPath, Math.max(isWalk, isSpur) * 0.62);
+      }
+      ogColors.push(_ogTmp.r, _ogTmp.g, _ogTmp.b);
+    }
   }
-  outerGroundGeo.setAttribute('color', new THREE.BufferAttribute(ogColors, 3));
+  const ogStride = ogSegsA + 1;
+  for (let rIdx = 0; rIdx < ogSegsR; rIdx++) {
+    for (let aIdx = 0; aIdx < ogSegsA; aIdx++) {
+      const a = rIdx * ogStride + aIdx;
+      const b = a + ogStride;
+      const c = b + 1;
+      const d = a + 1;
+      ogIndices.push(a, b, d);
+      ogIndices.push(b, c, d);
+    }
+  }
+  const outerGroundGeo = new THREE.BufferGeometry();
+  outerGroundGeo.setAttribute('position', new THREE.Float32BufferAttribute(ogPositions, 3));
+  outerGroundGeo.setAttribute('uv', new THREE.Float32BufferAttribute(ogUvs, 2));
+  outerGroundGeo.setAttribute('color', new THREE.Float32BufferAttribute(ogColors, 3));
+  outerGroundGeo.setAttribute('aSnowAmount', new THREE.Float32BufferAttribute(ogSnowMask, 1));
+  outerGroundGeo.setIndex(ogIndices);
   outerGroundGeo.computeVertexNormals();
+
   const outerGroundMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.94,
+    roughness: 0.86,
     metalness: 0.0,
-    envMapIntensity: 0.14,
+    envMapIntensity: 0.26,
   });
-  root.add(new THREE.Mesh(outerGroundGeo, outerGroundMat));
+  outerGroundMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = snowUniforms.uTime;
+    shader.uniforms.uNight = snowUniforms.uNight;
+    shader.vertexShader =
+      `attribute float aSnowAmount;\nvarying vec3 vOgWorldPos;\nvarying float vSnowMask;\n` +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+         vOgWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+         vSnowMask = aSnowAmount;`,
+      );
+    shader.fragmentShader =
+      `uniform float uTime;\nuniform float uNight;\nvarying vec3 vOgWorldPos;\nvarying float vSnowMask;\n
+       float ogHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+       float ogNoise(vec2 p) {
+         vec2 i = floor(p);
+         vec2 f = fract(p);
+         vec2 u = f * f * (3.0 - 2.0 * f);
+         return mix(
+           mix(ogHash(i), ogHash(i + vec2(1.0, 0.0)), u.x),
+           mix(ogHash(i + vec2(0.0, 1.0)), ogHash(i + vec2(1.0, 1.0)), u.x),
+           u.y
+         );
+       }\n` +
+      shader.fragmentShader
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+           float sastrugi = ogNoise(vOgWorldPos.xz * vec2(0.65, 0.28) + vec2(0.42 * sin(vOgWorldPos.z * 0.16), 0.0));
+           float powderGrain = ogNoise(vOgWorldPos.xz * 5.6);
+           float fineFrost = ogNoise(vOgWorldPos.xz * 18.0);
+           float snowCov = smoothstep(0.22, 0.66, vSnowMask + (sastrugi - 0.5) * 0.26 + (powderGrain - 0.5) * 0.12);
+           vec3 snowHollow = vec3(0.46, 0.57, 0.69);
+           vec3 snowCrest = vec3(0.88, 0.93, 0.97);
+           vec3 snowCol = mix(snowHollow, snowCrest, clamp(sastrugi * 0.62 + powderGrain * 0.24 + 0.18, 0.0, 1.0));
+           float hearthBounce = exp(-max(0.0, length(vOgWorldPos.xz) - 22.8) * 0.2);
+           snowCol += vec3(0.11, 0.075, 0.035) * hearthBounce * 0.45;
+           vec3 bareFloor = mix(diffuseColor.rgb * 0.72, diffuseColor.rgb * 1.12, powderGrain);
+           bareFloor = mix(bareFloor, vec3(0.58, 0.67, 0.74), smoothstep(0.18, 0.38, snowCov) * 0.45 * fineFrost);
+           diffuseColor.rgb = mix(bareFloor, snowCol, snowCov);`,
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `#include <roughnessmap_fragment>
+           float ogR = ogNoise(vOgWorldPos.xz * 3.2);
+           float ogSnowR = smoothstep(0.24, 0.72, vSnowMask);
+           roughnessFactor = mix(0.94, clamp(0.52 + ogR * 0.24, 0.45, 0.82), ogSnowR);`,
+        )
+        .replace(
+          '#include <emissivemap_fragment>',
+          `#include <emissivemap_fragment>
+           float spCell = ogHash(floor(vOgWorldPos.xz * 24.0));
+           vec3 vDir = normalize(vViewPosition);
+           float spGlint = pow(max(0.0, sin(spCell * 62.83 + dot(vDir.xz, vec2(9.5, 11.5)) + uTime * 0.35)), 18.0);
+           float ogScov = smoothstep(0.26, 0.74, vSnowMask);
+           float spCrystal = step(0.915, spCell) * spGlint * ogScov;
+           totalEmissiveRadiance += vec3(0.76, 0.88, 1.0) * spCrystal * 0.85;
+           totalEmissiveRadiance += vec3(0.036, 0.054, 0.082) * ogScov * (1.0 - uNight * 0.42);`,
+        );
+  };
+  const outerGroundMesh = new THREE.Mesh(outerGroundGeo, outerGroundMat);
+  outerGroundMesh.receiveShadow = true;
+  root.add(outerGroundMesh);
 
-  // Inlaid Slate & Brass Conservatory Floor Medallion Ring around workbench
-  const floorRingGeo = new THREE.RingGeometry(5.6, 5.95, 12);
-  floorRingGeo.rotateX(-Math.PI / 2);
-  const floorRingMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#6a5534'),
-    roughness: 0.45,
-    metalness: 0.72,
-    envMapIntensity: 0.6,
-  });
-  const floorRing = new THREE.Mesh(floorRingGeo, floorRingMat);
-  floorRing.position.y = -2.185;
-  root.add(floorRing);
-
-  attachPropShadow(root, textures, 0, 0, VESSEL_OUTER_RADIUS + 1.05, 0.62);
+  attachPropShadow(root, textures, 0, 0, VESSEL_OUTER_RADIUS + 2.0, 0.62);
 
   // 2. Grand Octagonal Pedestal Plinth + Aged Antique Brass & Bronze Wardian Frame (5x Expanded)
   const plinthMat = new THREE.MeshStandardMaterial({
@@ -242,38 +481,44 @@ export function buildWardianVessel(
     envMapIntensity: 0.4,
   });
   const brassMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#866c3f'),
-    roughness: 0.3,
-    metalness: 0.86,
-    envMapIntensity: 1.45,
+    color: new THREE.Color('#8c7142'),
+    roughnessMap: textures.metalRoughness,
+    normalMap: textures.metalNormal,
+    normalScale: new THREE.Vector2(0.35, 0.35),
+    roughness: 0.9,
+    metalness: 0.88,
+    envMapIntensity: 1.65,
   });
   const darkBronzeMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#25211c'),
-    roughness: 0.38,
-    metalness: 0.8,
-    envMapIntensity: 1.15,
+    color: new THREE.Color('#27221c'),
+    roughnessMap: textures.metalRoughness,
+    normalMap: textures.metalNormal,
+    normalScale: new THREE.Vector2(0.3, 0.3),
+    roughness: 0.98,
+    metalness: 0.82,
+    envMapIntensity: 1.28,
   });
 
-  const plinthGeo = new THREE.CylinderGeometry(VESSEL_OUTER_RADIUS + 0.1, VESSEL_OUTER_RADIUS + 0.19, 0.18, 8);
+  const plinthGeo = new THREE.CylinderGeometry(VESSEL_OUTER_RADIUS + 0.18, VESSEL_OUTER_RADIUS + 0.34, 0.32, 8);
   plinthGeo.rotateY(Math.PI / 8);
   const plinth = new THREE.Mesh(plinthGeo, plinthMat);
-  plinth.position.y = 0.09;
+  plinth.position.y = 0.16;
   plinth.castShadow = true;
   plinth.receiveShadow = true;
   root.add(plinth);
 
-  const collarGeo = new THREE.CylinderGeometry(VESSEL_OUTER_RADIUS + 0.02, VESSEL_OUTER_RADIUS + 0.06, 0.05, 8);
+  const collarGeo = new THREE.CylinderGeometry(VESSEL_OUTER_RADIUS + 0.04, VESSEL_OUTER_RADIUS + 0.11, 0.09, 8);
   collarGeo.rotateY(Math.PI / 8);
   const collar = new THREE.Mesh(collarGeo, brassMat);
-  collar.position.y = 0.195;
+  collar.position.y = 0.35;
   collar.castShadow = true;
   collar.receiveShadow = true;
   root.add(collar);
 
-  const basinFloorGeo = new THREE.CylinderGeometry(VESSEL_OUTER_RADIUS - 0.03, VESSEL_OUTER_RADIUS - 0.03, 0.025, 8);
+  const basinFloorGeo = new THREE.CylinderGeometry(VESSEL_OUTER_RADIUS - 0.05, VESSEL_OUTER_RADIUS - 0.05, 0.04, 8);
   basinFloorGeo.rotateY(Math.PI / 8);
   const basinFloor = new THREE.Mesh(basinFloorGeo, darkBronzeMat);
-  basinFloor.position.y = BASIN_FLOOR_Y + 0.008;
+  basinFloor.position.y = BASIN_FLOOR_Y + 0.015;
   basinFloor.receiveShadow = true;
   root.add(basinFloor);
 
@@ -286,18 +531,18 @@ export function buildWardianVessel(
   const glassMaterial = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color('#e2f2eb'),
     metalness: 0.04,
-    roughness: 0.03,
+    roughness: 0.028,
     transparent: true,
-    opacity: isSoftwareGl ? 0.14 : 0.09,
+    opacity: isSoftwareGl ? 0.14 : 0.085,
     ior: 1.52,
     reflectivity: 1.0,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.025,
+    clearcoatRoughness: 0.022,
     specularIntensity: 1.0,
     specularColor: new THREE.Color('#ffffff'),
-    envMapIntensity: 2.6,
-    bumpMap: textures.glassCondensationNormal,
-    bumpScale: 0.0012,
+    envMapIntensity: 2.75,
+    normalMap: textures.glassCondensationNormal,
+    normalScale: new THREE.Vector2(0.075, 0.075),
     roughnessMap: textures.glassCondensationRoughness,
     depthWrite: false,
     side: THREE.DoubleSide,
@@ -308,35 +553,39 @@ export function buildWardianVessel(
     shader.uniforms.uInsideFade = glassUniforms.uInsideFade;
     shader.uniforms.uSheen = glassUniforms.uSheen;
     shader.vertexShader =
-      `varying vec3 vGlassNormal;\nvarying vec3 vGlassViewPos;\n` +
+      `varying vec3 vGlassNormal;\nvarying vec3 vGlassViewPos;\nvarying float vGlassWorldY;\n` +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
          vGlassNormal = normalize(normalMatrix * normal);
-         vGlassViewPos = (modelViewMatrix * vec4(transformed, 1.0)).xyz;`,
+         vGlassViewPos = (modelViewMatrix * vec4(transformed, 1.0)).xyz;
+         vGlassWorldY = (modelMatrix * vec4(transformed, 1.0)).y;`,
       );
     shader.fragmentShader =
-      `uniform float uMoisture;\nuniform float uInsideFade;\nuniform float uSheen;\nvarying vec3 vGlassNormal;\nvarying vec3 vGlassViewPos;\n` +
+      `uniform float uMoisture;\nuniform float uInsideFade;\nuniform float uSheen;\nvarying vec3 vGlassNormal;\nvarying vec3 vGlassViewPos;\nvarying float vGlassWorldY;\n` +
       shader.fragmentShader.replace(
         '#include <dithering_fragment>',
         `vec3 gViewDir = normalize(-vGlassViewPos);
          float gFresnel = pow(1.0 - abs(dot(normalize(vGlassNormal), gViewDir)), 3.0);
+         float sillDew = smoothstep(2.2, 0.42, vGlassWorldY) * uMoisture;
          vec3 sodaLimeRim = vec3(0.55, 0.82, 0.70);
-         gl_FragColor.rgb = mix(gl_FragColor.rgb, sodaLimeRim, gFresnel * 0.42 * uSheen);
-         float baseAlpha = clamp(gl_FragColor.a + gFresnel * 0.34 * uSheen + uMoisture * 0.065, 0.04, 0.56);
-         gl_FragColor.a = mix(baseAlpha, baseAlpha * 0.42, uInsideFade);
+         vec3 dewFrostTint = vec3(0.78, 0.88, 0.84);
+         gl_FragColor.rgb = mix(gl_FragColor.rgb, sodaLimeRim, gFresnel * 0.44 * uSheen);
+         gl_FragColor.rgb = mix(gl_FragColor.rgb, dewFrostTint, sillDew * 0.34);
+         float baseAlpha = clamp(gl_FragColor.a + gFresnel * 0.34 * uSheen + uMoisture * 0.055 + sillDew * 0.14, 0.04, 0.58);
+         gl_FragColor.a = mix(baseAlpha, baseAlpha * 0.4, uInsideFade);
          #include <dithering_fragment>`,
       );
   };
 
-  // 4. Grand Wardian Enclosure, Gothic Arch Tracery & Spire Finial
-  const wallBottom = 0.22;
-  const wallTop = 2.24;
+  // 4. Grand Wardian Enclosure, Gothic Arch Tracery & Spire Finial (2x Scale)
+  const wallBottom = 0.39;
+  const wallTop = 4.45;
   const wallHeight = wallTop - wallBottom;
   const sideCount = 8;
   const wallRadius = VESSEL_OUTER_RADIUS;
-  const roofTopRadius = 0.62;
-  const roofTopY = 4.18;
+  const roofTopRadius = 1.25;
+  const roofTopY = 8.35;
 
   const glassDomeGroup = new THREE.Group();
   glassDomeGroup.name = 'WardianGlassCanopy';
@@ -351,9 +600,9 @@ export function buildWardianVessel(
   roofGlassGeo.rotateY(Math.PI / 8);
   roofGlassGeo.translate(0, wallTop + roofHeight * 0.5, 0);
 
-  const capGlassGeo = new THREE.CylinderGeometry(roofTopRadius * 0.96, roofTopRadius * 0.96, 0.018, sideCount);
+  const capGlassGeo = new THREE.CylinderGeometry(roofTopRadius * 0.96, roofTopRadius * 0.96, 0.032, sideCount);
   capGlassGeo.rotateY(Math.PI / 8);
-  capGlassGeo.translate(0, roofTopY + 0.01, 0);
+  capGlassGeo.translate(0, roofTopY + 0.016, 0);
 
   const mergedGlass = safeMerge([
     normalizeForMerge(lowerWallGeo),
@@ -384,69 +633,69 @@ export function buildWardianVessel(
     topCornerVerts.push(crownPt);
     midSlopeVerts.push(new THREE.Vector3().lerpVectors(eavePt, crownPt, 0.48));
 
-    // Flush corner post seated directly into brass collar (y = 0.205..wallTop)
-    const postH = wallTop - (wallBottom - 0.015);
-    const postGeo = new THREE.CylinderGeometry(0.024, 0.025, postH, 8);
-    postGeo.translate(vx, wallBottom - 0.015 + postH * 0.5, vz);
+    // Flush corner post seated directly into brass collar (y = 0.36..wallTop)
+    const postH = wallTop - (wallBottom - 0.03);
+    const postGeo = new THREE.CylinderGeometry(0.045, 0.048, postH, 8);
+    postGeo.translate(vx, wallBottom - 0.03 + postH * 0.5, vz);
     bronzeGeos.push(normalizeForMerge(postGeo));
 
     // Brass eaves collar & tiny Victorian ball finial on every corner joint
-    const eaveCollar = new THREE.CylinderGeometry(0.036, 0.036, 0.048, 8);
+    const eaveCollar = new THREE.CylinderGeometry(0.068, 0.068, 0.09, 8);
     eaveCollar.translate(vx, wallTop, vz);
     brassGeos.push(normalizeForMerge(eaveCollar));
 
-    const eaveBall = new THREE.SphereGeometry(0.032, 8, 6);
-    eaveBall.translate(vx, wallTop + 0.042, vz);
+    const eaveBall = new THREE.SphereGeometry(0.062, 8, 6);
+    eaveBall.translate(vx, wallTop + 0.08, vz);
     brassGeos.push(normalizeForMerge(eaveBall));
 
     const ribCurve = new THREE.LineCurve3(eavePt, crownPt);
-    bronzeGeos.push(normalizeForMerge(new THREE.TubeGeometry(ribCurve, 1, 0.022, 6, false)));
+    bronzeGeos.push(normalizeForMerge(new THREE.TubeGeometry(ribCurve, 1, 0.042, 6, false)));
 
-    const crownKnob = new THREE.SphereGeometry(0.028, 8, 6);
-    crownKnob.translate(tx, roofTopY + 0.028, tz);
+    const crownKnob = new THREE.SphereGeometry(0.054, 8, 6);
+    crownKnob.translate(tx, roofTopY + 0.052, tz);
     brassGeos.push(normalizeForMerge(crownKnob));
   }
 
   for (let i = 0; i < sideCount; i++) {
     const a = cornerVerts[i];
     const b = cornerVerts[(i + 1) % sideCount];
-    brassGeos.push(normalizeForMerge(new THREE.TubeGeometry(new THREE.LineCurve3(a, b), 1, 0.023, 6, false)));
+    brassGeos.push(normalizeForMerge(new THREE.TubeGeometry(new THREE.LineCurve3(a, b), 1, 0.044, 6, false)));
 
     // Gothic pointed-arch botanical tracery across upper face of each vertical glass panel
     const midXZ = new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5);
     const archCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(a.x, wallTop - 0.42, a.z),
-      new THREE.Vector3(THREE.MathUtils.lerp(a.x, midXZ.x, 0.45), wallTop - 0.1, THREE.MathUtils.lerp(a.z, midXZ.z, 0.45)),
-      new THREE.Vector3(midXZ.x, wallTop - 0.025, midXZ.z),
-      new THREE.Vector3(THREE.MathUtils.lerp(b.x, midXZ.x, 0.45), wallTop - 0.1, THREE.MathUtils.lerp(b.z, midXZ.z, 0.45)),
-      new THREE.Vector3(b.x, wallTop - 0.42, b.z),
+      new THREE.Vector3(a.x, wallTop - 0.82, a.z),
+      new THREE.Vector3(THREE.MathUtils.lerp(a.x, midXZ.x, 0.45), wallTop - 0.2, THREE.MathUtils.lerp(a.z, midXZ.z, 0.45)),
+      new THREE.Vector3(midXZ.x, wallTop - 0.05, midXZ.z),
+      new THREE.Vector3(THREE.MathUtils.lerp(b.x, midXZ.x, 0.45), wallTop - 0.2, THREE.MathUtils.lerp(b.z, midXZ.z, 0.45)),
+      new THREE.Vector3(b.x, wallTop - 0.82, b.z),
     ]);
-    bronzeGeos.push(normalizeForMerge(new THREE.TubeGeometry(archCurve, 10, 0.009, 5, false)));
+    bronzeGeos.push(normalizeForMerge(new THREE.TubeGeometry(archCurve, 10, 0.018, 5, false)));
 
     // Mid-slope roof purlin collar bar & central slanted pane glazing muntin (100% flush with trapezoidal pane)
     const ma = midSlopeVerts[i];
     const mb = midSlopeVerts[(i + 1) % sideCount];
-    bronzeGeos.push(normalizeForMerge(new THREE.TubeGeometry(new THREE.LineCurve3(ma, mb), 1, 0.011, 5, false)));
+    bronzeGeos.push(normalizeForMerge(new THREE.TubeGeometry(new THREE.LineCurve3(ma, mb), 1, 0.022, 5, false)));
 
     const ta = topCornerVerts[i];
     const tb = topCornerVerts[(i + 1) % sideCount];
     const roofTopMid = new THREE.Vector3().addVectors(ta, tb).multiplyScalar(0.5);
-    bronzeGeos.push(normalizeForMerge(new THREE.TubeGeometry(new THREE.LineCurve3(midXZ, roofTopMid), 1, 0.009, 5, false)));
+    bronzeGeos.push(normalizeForMerge(new THREE.TubeGeometry(new THREE.LineCurve3(midXZ, roofTopMid), 1, 0.018, 5, false)));
 
-    brassGeos.push(normalizeForMerge(new THREE.TubeGeometry(new THREE.LineCurve3(ta, tb), 1, 0.021, 6, false)));
+    brassGeos.push(normalizeForMerge(new THREE.TubeGeometry(new THREE.LineCurve3(ta, tb), 1, 0.04, 6, false)));
   }
 
   const finialPts = [
     new THREE.Vector2(0.0, 0.0),
-    new THREE.Vector2(0.16, 0.0),
-    new THREE.Vector2(0.125, 0.045),
-    new THREE.Vector2(0.05, 0.095),
-    new THREE.Vector2(0.08, 0.165),
-    new THREE.Vector2(0.032, 0.25),
-    new THREE.Vector2(0.0, 0.34),
+    new THREE.Vector2(0.3, 0.0),
+    new THREE.Vector2(0.24, 0.085),
+    new THREE.Vector2(0.095, 0.18),
+    new THREE.Vector2(0.15, 0.31),
+    new THREE.Vector2(0.06, 0.48),
+    new THREE.Vector2(0.0, 0.65),
   ];
   const finialGeo = new THREE.LatheGeometry(finialPts, 16);
-  finialGeo.translate(0, roofTopY + 0.018, 0);
+  finialGeo.translate(0, roofTopY + 0.032, 0);
   brassGeos.push(normalizeForMerge(finialGeo));
 
   const mergedBronze = safeMerge(bronzeGeos);
@@ -466,30 +715,30 @@ export function buildWardianVessel(
   // 5. Mystical Victorian / Hogwarts Botanical Conservatory (Precision-Aligned Bars & Bays)
   const stoneWallMat = new THREE.MeshStandardMaterial({
     map: textures.conservatoryStoneAlbedo,
-    bumpMap: textures.conservatoryStoneBump,
-    bumpScale: 0.032,
-    color: new THREE.Color('#7f8479'),
-    roughness: 0.92,
+    normalMap: textures.conservatoryStoneNormal,
+    normalScale: new THREE.Vector2(1.35, 1.35),
+    color: new THREE.Color('#83887d'),
+    roughness: 0.89,
     metalness: 0.04,
-    envMapIntensity: 0.28,
+    envMapIntensity: 0.32,
   });
 
   const stoneGeos: THREE.BufferGeometry[] = [];
-  const ghRadius = 11.4;
+  const ghRadius = 22.8;
   const ghSides = 12;
   const ghHalfBay = Math.PI / ghSides; // Rotate by half a bay so bay 8 sits centered cleanly at z = -R for the North Doors
   const ghApothem = ghRadius * Math.cos(ghHalfBay);
 
-  // Shared canonical conservatory roof profile so ribs, purlin chords, muntins & glass panes match to the millimeter
+  // Shared canonical conservatory roof profile aligned with Yule garlands (eaves 8.15) & vault ribs (to 18.25)
   const ghRoofProfile = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(ghRadius - 0.04, 4.05, 0),
-    new THREE.Vector3(ghRadius * 0.87, 5.55, 0),
-    new THREE.Vector3(ghRadius * 0.62, 7.45, 0),
-    new THREE.Vector3(ghRadius * 0.18, 9.1, 0),
+    new THREE.Vector3(ghRadius - 0.06, 8.15, 0),
+    new THREE.Vector3(ghRadius * 0.87, 11.15, 0),
+    new THREE.Vector3(ghRadius * 0.62, 14.95, 0),
+    new THREE.Vector3(ghRadius * 0.18, 18.25, 0),
   ]);
-  const roofCurvePts = ghRoofProfile.getPoints(8);
+  const roofCurvePts = ghRoofProfile.getPoints(10);
 
-  // Low ashlar stone conservatory parapet wall around perimeter (skip North Door opening via sculpted bay segments)
+  // Low ashlar stone conservatory parapet wall around perimeter seated on FLOOR_Y = -3.6
   const ghIronGeos: THREE.BufferGeometry[] = [];
   const lanternAmberGeos: THREE.BufferGeometry[] = [];
   const lanternBrassGeos: THREE.BufferGeometry[] = [];
@@ -511,57 +760,57 @@ export function buildWardianVessel(
     const bayYaw = Math.atan2(nx - px, nz - pz);
 
     if (!isNorthDoorBay) {
-      // Solid ashlar parapet wall segment + molded stone coping sill along each non-door bay
-      const wallSeg = new THREE.BoxGeometry(0.42, 2.42, spanLen + 0.08);
+      // Solid ashlar parapet wall segment (-3.6..+0.56) + molded stone coping sill along each non-door bay
+      const wallSeg = new THREE.BoxGeometry(0.72, 4.16, spanLen + 0.12);
       wallSeg.rotateY(bayYaw);
-      wallSeg.translate(midX, -0.99, midZ);
+      wallSeg.translate(midX, -1.52, midZ);
       stoneGeos.push(normalizeForMerge(wallSeg));
 
-      const coping = new THREE.BoxGeometry(0.5, 0.16, spanLen + 0.18);
+      const coping = new THREE.BoxGeometry(0.86, 0.24, spanLen + 0.26);
       coping.rotateY(bayYaw);
-      coping.translate(midX, 0.24, midZ);
+      coping.translate(midX, 0.64, midZ);
       stoneGeos.push(normalizeForMerge(coping));
     }
 
-    // Stepped ashlar stone buttress piers + base plinth + capital at each bay corner
-    const pier = new THREE.BoxGeometry(0.68, 3.2, 0.68);
+    // Stepped ashlar stone buttress piers (-3.6..+2.0) + base plinth + capital at each bay corner
+    const pier = new THREE.BoxGeometry(1.16, 5.6, 1.16);
     pier.rotateY(-ang);
-    pier.translate(px, -0.6, pz);
+    pier.translate(px, -0.8, pz);
     stoneGeos.push(normalizeForMerge(pier));
 
-    const pierBase = new THREE.BoxGeometry(0.92, 0.45, 0.92);
+    const pierBase = new THREE.BoxGeometry(1.56, 0.72, 1.56);
     pierBase.rotateY(-ang);
-    pierBase.translate(px, -1.98, pz);
+    pierBase.translate(px, -3.24, pz);
     stoneGeos.push(normalizeForMerge(pierBase));
 
-    const pierCap = new THREE.BoxGeometry(0.86, 0.22, 0.86);
+    const pierCap = new THREE.BoxGeometry(1.46, 0.34, 1.46);
     pierCap.rotateY(-ang);
-    pierCap.translate(px, 0.95, pz);
+    pierCap.translate(px, 2.02, pz);
     stoneGeos.push(normalizeForMerge(pierCap));
 
-    // Vertical main corner iron post (y = 0.28..4.05) + curved Gothic conservatory vault rib (y = 4.05..9.10)
+    // Vertical main corner iron post (y = 0.66..8.15) + curved Gothic conservatory vault rib (y = 8.15..18.25)
     const wallRib = new THREE.LineCurve3(
-      new THREE.Vector3(Math.cos(ang) * (ghRadius - 0.04), 0.28, Math.sin(ang) * (ghRadius - 0.04)),
-      new THREE.Vector3(Math.cos(ang) * (ghRadius - 0.04), 4.05, Math.sin(ang) * (ghRadius - 0.04)),
+      new THREE.Vector3(Math.cos(ang) * (ghRadius - 0.06), 0.66, Math.sin(ang) * (ghRadius - 0.06)),
+      new THREE.Vector3(Math.cos(ang) * (ghRadius - 0.06), 8.15, Math.sin(ang) * (ghRadius - 0.06)),
     );
-    ghIronGeos.push(normalizeForMerge(new THREE.TubeGeometry(wallRib, 1, 0.105, 6, false)));
+    ghIronGeos.push(normalizeForMerge(new THREE.TubeGeometry(wallRib, 1, 0.18, 6, false)));
 
     const ribPts3D = roofCurvePts.map((pt) => new THREE.Vector3(Math.cos(ang) * pt.x, pt.y, Math.sin(ang) * pt.x));
     const ribCurve = new THREE.CatmullRomCurve3(ribPts3D);
-    ghIronGeos.push(normalizeForMerge(new THREE.TubeGeometry(ribCurve, 12, 0.105, 6, false)));
+    ghIronGeos.push(normalizeForMerge(new THREE.TubeGeometry(ribCurve, 14, 0.18, 6, false)));
 
-    // Precision flat-chord wall muntin bars (ending cleanly at y = 4.05 eaves ring, never poking into open air!)
-    for (let m = 1; m <= 2; m++) {
-      const mx = THREE.MathUtils.lerp(px, nx, m / 3) * 0.994;
-      const mz = THREE.MathUtils.lerp(pz, nz, m / 3) * 0.994;
-      const mBottom = isNorthDoorBay ? 2.75 : 0.31;
-      const mH = 4.05 - mBottom;
-      const muntin = new THREE.CylinderGeometry(0.028, 0.028, mH, 6);
+    // Precision flat-chord wall muntin bars (3 per wide 2x bay, ending cleanly at y = 8.15 eaves ring)
+    for (let m = 1; m <= 3; m++) {
+      const mx = THREE.MathUtils.lerp(px, nx, m / 4) * 0.995;
+      const mz = THREE.MathUtils.lerp(pz, nz, m / 4) * 0.995;
+      const mBottom = isNorthDoorBay ? 5.55 : 0.68;
+      const mH = 8.15 - mBottom;
+      const muntin = new THREE.CylinderGeometry(0.048, 0.048, mH, 6);
       muntin.translate(mx, mBottom + mH * 0.5, mz);
       ghIronGeos.push(normalizeForMerge(muntin));
     }
 
-    // Center glazing rib rising cleanly along each flat sloped roof facet (y = 4.05..9.10)
+    // Center glazing rib rising cleanly along each flat sloped roof facet (y = 8.15..18.25)
     const midRoofPts3D = roofCurvePts.map((pt) => {
       const ax = Math.cos(ang) * pt.x;
       const az = Math.sin(ang) * pt.x;
@@ -569,23 +818,23 @@ export function buildWardianVessel(
       const bz = Math.sin(nextAng) * pt.x;
       return new THREE.Vector3((ax + bx) * 0.5, pt.y, (az + bz) * 0.5);
     });
-    ghIronGeos.push(normalizeForMerge(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(midRoofPts3D), 10, 0.032, 5, false)));
+    ghIronGeos.push(normalizeForMerge(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(midRoofPts3D), 12, 0.056, 5, false)));
 
-    // Decorative wrought-iron oculus ring seated cleanly inside the stained-glass upper frieze chord (y = 3.40)
-    const oculusTorus = new THREE.TorusGeometry(0.46, 0.034, 6, 16);
+    // Decorative wrought-iron oculus ring seated cleanly inside the stained-glass upper frieze chord (y = 6.85)
+    const oculusTorus = new THREE.TorusGeometry(0.86, 0.058, 6, 18);
     oculusTorus.rotateY(Math.PI / 2 - midAng);
-    oculusTorus.translate(midX * 0.992, 3.4, midZ * 0.992);
+    oculusTorus.translate(midX * 0.993, 6.85, midZ * 0.993);
     ghIronGeos.push(normalizeForMerge(oculusTorus));
 
-    // Straight flat-chord horizontal purlin bars matching flat glass wall & flat sloped roof facets with zero gaps
-    [0.32, 1.5, 2.75, 4.05].forEach((py) => {
-      if (isNorthDoorBay && py < 2.74) return;
-      const rChord = ghRadius - 0.04;
+    // Straight flat-chord horizontal purlin bars matching flat glass wall & flat sloped roof facets
+    [0.68, 3.1, 5.55, 8.15].forEach((py) => {
+      if (isNorthDoorBay && py < 5.54) return;
+      const rChord = ghRadius - 0.06;
       const bar = new THREE.LineCurve3(
         new THREE.Vector3(Math.cos(ang) * rChord, py, Math.sin(ang) * rChord),
         new THREE.Vector3(Math.cos(nextAng) * rChord, py, Math.sin(nextAng) * rChord),
       );
-      ghIronGeos.push(normalizeForMerge(new THREE.TubeGeometry(bar, 1, 0.056, 5, false)));
+      ghIronGeos.push(normalizeForMerge(new THREE.TubeGeometry(bar, 1, 0.095, 5, false)));
     });
 
     [0.32, 0.66, 1.0].forEach((rt) => {
@@ -594,34 +843,34 @@ export function buildWardianVessel(
         new THREE.Vector3(Math.cos(ang) * rp.x, rp.y, Math.sin(ang) * rp.x),
         new THREE.Vector3(Math.cos(nextAng) * rp.x, rp.y, Math.sin(nextAng) * rp.x),
       );
-      ghIronGeos.push(normalizeForMerge(new THREE.TubeGeometry(bar, 1, 0.054, 5, false)));
+      ghIronGeos.push(normalizeForMerge(new THREE.TubeGeometry(bar, 1, 0.092, 5, false)));
     });
 
     const cupolaR = ghRadius * 0.18;
     const cupolaRingBar = new THREE.LineCurve3(
-      new THREE.Vector3(Math.cos(ang) * cupolaR, 9.85, Math.sin(ang) * cupolaR),
-      new THREE.Vector3(Math.cos(nextAng) * cupolaR, 9.85, Math.sin(nextAng) * cupolaR),
+      new THREE.Vector3(Math.cos(ang) * cupolaR, 19.75, Math.sin(ang) * cupolaR),
+      new THREE.Vector3(Math.cos(nextAng) * cupolaR, 19.75, Math.sin(nextAng) * cupolaR),
     );
-    ghIronGeos.push(normalizeForMerge(new THREE.TubeGeometry(cupolaRingBar, 1, 0.05, 5, false)));
+    ghIronGeos.push(normalizeForMerge(new THREE.TubeGeometry(cupolaRingBar, 1, 0.088, 5, false)));
   }
 
   // Grand Arched Oak & Iron Conservatory Double Doors in centered North Bay (z = -ghApothem)
   const doorZ = -ghApothem;
-  const doorArch = new THREE.TorusGeometry(1.75, 0.24, 7, 18, Math.PI);
-  doorArch.translate(0, 0.95, doorZ);
+  const doorArch = new THREE.TorusGeometry(3.4, 0.38, 8, 22, Math.PI);
+  doorArch.translate(0, 2.35, doorZ);
   stoneGeos.push(normalizeForMerge(doorArch));
 
-  [-1.75, 1.75].forEach((dx) => {
-    const jamb = new THREE.BoxGeometry(0.46, 3.2, 0.55);
+  [-3.4, 3.4].forEach((dx) => {
+    const jamb = new THREE.BoxGeometry(0.82, 6.0, 0.96);
     jamb.translate(dx, -0.6, doorZ);
     stoneGeos.push(normalizeForMerge(jamb));
   });
 
-  const doorLeavesGeo = new THREE.BoxGeometry(3.08, 3.15, 0.18);
-  doorLeavesGeo.translate(0, -0.62, doorZ + 0.04);
-  const doorHeadGeo = new THREE.CylinderGeometry(1.62, 1.62, 0.18, 16, 1, false, -Math.PI / 2, Math.PI);
+  const doorLeavesGeo = new THREE.BoxGeometry(6.0, 5.95, 0.28);
+  doorLeavesGeo.translate(0, -0.62, doorZ + 0.06);
+  const doorHeadGeo = new THREE.CylinderGeometry(3.15, 3.15, 0.28, 20, 1, false, -Math.PI / 2, Math.PI);
   doorHeadGeo.rotateX(-Math.PI / 2);
-  doorHeadGeo.translate(0, 0.95, doorZ + 0.04);
+  doorHeadGeo.translate(0, 2.35, doorZ + 0.06);
   const mergedDoors = safeMerge([normalizeForMerge(doorLeavesGeo), normalizeForMerge(doorHeadGeo)]);
   if (mergedDoors) {
     const doorMesh = new THREE.Mesh(mergedDoors, darkTrimWoodMat);
@@ -630,94 +879,170 @@ export function buildWardianVessel(
   }
 
   // Brass door handles, center astragal & flanking sconce lanterns
-  const centerAstragal = new THREE.BoxGeometry(0.1, 3.12, 0.24);
-  centerAstragal.translate(0, -0.62, doorZ + 0.06);
+  const centerAstragal = new THREE.BoxGeometry(0.18, 5.9, 0.38);
+  centerAstragal.translate(0, -0.62, doorZ + 0.08);
   ghIronGeos.push(normalizeForMerge(centerAstragal));
-  [-0.22, 0.22].forEach((hx) => {
-    const ringHandle = new THREE.TorusGeometry(0.11, 0.02, 6, 12);
-    ringHandle.translate(hx, -0.75, doorZ + 0.18);
+  [-0.44, 0.44].forEach((hx) => {
+    const ringHandle = new THREE.TorusGeometry(0.18, 0.034, 6, 14);
+    ringHandle.translate(hx, -1.45, doorZ + 0.28);
     lanternBrassGeos.push(normalizeForMerge(ringHandle));
   });
-  [-2.25, 2.25].forEach((sx, sIdx) => {
-    const bracket = new THREE.BoxGeometry(0.1, 0.1, 0.42);
-    bracket.translate(sx, 0.55, doorZ + 0.28);
-    ghIronGeos.push(normalizeForMerge(bracket));
-    const sconceCore = new THREE.CylinderGeometry(0.14, 0.11, 0.32, 6);
-    sconceCore.translate(sx, 0.76, doorZ + 0.44);
-    lanternAmberGeos.push(normalizeForMerge(sconceCore));
-    const sconceCap = new THREE.ConeGeometry(0.22, 0.18, 6);
-    sconceCap.translate(sx, 0.99, doorZ + 0.44);
-    lanternBrassGeos.push(normalizeForMerge(sconceCap));
-    haloPointsData.push({ pos: [sx, 0.76, doorZ + 0.44], size: 1.55, phase: 1.2 + sIdx * 1.9 });
+  const lanternGlassGeos: THREE.BufferGeometry[] = [];
+  const lanternGlassMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color('#ffe8bf'),
+    emissive: new THREE.Color('#ffaa46'),
+    emissiveIntensity: 0.14,
+    roughness: 0.06,
+    metalness: 0.02,
+    ior: 1.5,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.05,
+    transparent: true,
+    opacity: 0.34,
+    depthWrite: false,
   });
 
-  // Raised Cupola Lantern Apex Struts & Crown Ribs (y = 9.1..10.65)
+  const lanternFlamePts = [
+    new THREE.Vector2(0.0, 0.0),
+    new THREE.Vector2(0.036, 0.032),
+    new THREE.Vector2(0.032, 0.092),
+    new THREE.Vector2(0.015, 0.15),
+    new THREE.Vector2(0.0, 0.195),
+  ];
+
+  const addConservatoryCagedLantern = (cx: number, cy: number, cz: number, sc: number) => {
+    const baseTray = new THREE.CylinderGeometry(0.155 * sc, 0.11 * sc, 0.058 * sc, 6);
+    baseTray.translate(cx, cy - 0.18 * sc, cz);
+    lanternBrassGeos.push(normalizeForMerge(baseTray));
+
+    const dropFinial = new THREE.ConeGeometry(0.054 * sc, 0.125 * sc, 6);
+    dropFinial.rotateX(Math.PI);
+    dropFinial.translate(cx, cy - 0.26 * sc, cz);
+    lanternBrassGeos.push(normalizeForMerge(dropFinial));
+
+    const lowerRing = new THREE.TorusGeometry(0.132 * sc, 0.014 * sc, 5, 6);
+    lowerRing.rotateX(Math.PI / 2);
+    lowerRing.rotateY(Math.PI / 6);
+    lowerRing.translate(cx, cy - 0.15 * sc, cz);
+    ghIronGeos.push(normalizeForMerge(lowerRing));
+
+    const upperRing = new THREE.TorusGeometry(0.182 * sc, 0.016 * sc, 5, 6);
+    upperRing.rotateX(Math.PI / 2);
+    upperRing.rotateY(Math.PI / 6);
+    upperRing.translate(cx, cy + 0.175 * sc, cz);
+    ghIronGeos.push(normalizeForMerge(upperRing));
+
+    for (let r = 0; r < 6; r++) {
+      const ra = (r / 6) * Math.PI * 2 + Math.PI / 6;
+      const ribCurve = new THREE.LineCurve3(
+        new THREE.Vector3(cx + Math.cos(ra) * 0.128 * sc, cy - 0.152 * sc, cz + Math.sin(ra) * 0.128 * sc),
+        new THREE.Vector3(cx + Math.cos(ra) * 0.182 * sc, cy + 0.18 * sc, cz + Math.sin(ra) * 0.182 * sc),
+      );
+      ghIronGeos.push(normalizeForMerge(new THREE.TubeGeometry(ribCurve, 1, 0.012 * sc, 5, false)));
+    }
+
+    const hoodLower = new THREE.ConeGeometry(0.255 * sc, 0.15 * sc, 6);
+    hoodLower.translate(cx, cy + 0.25 * sc, cz);
+    lanternBrassGeos.push(normalizeForMerge(hoodLower));
+
+    const hoodUpper = new THREE.ConeGeometry(0.12 * sc, 0.1 * sc, 6);
+    hoodUpper.translate(cx, cy + 0.345 * sc, cz);
+    lanternBrassGeos.push(normalizeForMerge(hoodUpper));
+
+    const topOrb = new THREE.SphereGeometry(0.036 * sc, 7, 5);
+    topOrb.translate(cx, cy + 0.405 * sc, cz);
+    lanternBrassGeos.push(normalizeForMerge(topOrb));
+
+    const glassBody = new THREE.CylinderGeometry(0.172 * sc, 0.12 * sc, 0.33 * sc, 6);
+    glassBody.translate(cx, cy + 0.01 * sc, cz);
+    lanternGlassGeos.push(normalizeForMerge(glassBody));
+
+    const flameCore = new THREE.LatheGeometry(lanternFlamePts, 8);
+    flameCore.scale(sc * 1.18, sc * 1.18, sc * 1.18);
+    flameCore.translate(cx, cy - 0.095 * sc, cz);
+    lanternAmberGeos.push(normalizeForMerge(flameCore));
+  };
+
+  [-4.35, 4.35].forEach((sx, sIdx) => {
+    const wallPlate = new THREE.CylinderGeometry(0.2, 0.2, 0.07, 10);
+    wallPlate.rotateX(Math.PI / 2);
+    wallPlate.translate(sx, 1.55, doorZ + 0.18);
+    ghIronGeos.push(normalizeForMerge(wallPlate));
+
+    const bracketCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(sx, 1.55, doorZ + 0.22),
+      new THREE.Vector3(sx, 1.5, doorZ + 0.56),
+      new THREE.Vector3(sx, 1.68, doorZ + 0.78),
+    ]);
+    ghIronGeos.push(normalizeForMerge(new THREE.TubeGeometry(bracketCurve, 8, 0.046, 6, false)));
+
+    addConservatoryCagedLantern(sx, 2.08, doorZ + 0.78, 1.48);
+    haloPointsData.push({ pos: [sx, 2.08, doorZ + 0.78], size: 2.65, phase: 1.2 + sIdx * 1.9 });
+  });
+
+  // Raised Cupola Lantern Apex Struts & Crown Ribs (y = 18.25..21.35)
   for (let i = 0; i < ghSides; i++) {
     const a = (i / ghSides) * Math.PI * 2 + ghHalfBay;
     const rOuter = ghRadius * 0.18;
-    const strut = new THREE.CylinderGeometry(0.032, 0.032, 0.78, 5);
-    strut.translate(Math.cos(a) * rOuter, 9.48, Math.sin(a) * rOuter);
+    const strut = new THREE.CylinderGeometry(0.058, 0.058, 1.52, 6);
+    strut.translate(Math.cos(a) * rOuter, 19.01, Math.sin(a) * rOuter);
     ghIronGeos.push(normalizeForMerge(strut));
 
     const crownRib = new THREE.LineCurve3(
-      new THREE.Vector3(Math.cos(a) * rOuter, 9.85, Math.sin(a) * rOuter),
-      new THREE.Vector3(0, 10.65, 0),
+      new THREE.Vector3(Math.cos(a) * rOuter, 19.75, Math.sin(a) * rOuter),
+      new THREE.Vector3(0, 21.35, 0),
     );
-    ghIronGeos.push(normalizeForMerge(new THREE.TubeGeometry(crownRib, 1, 0.04, 5, false)));
+    ghIronGeos.push(normalizeForMerge(new THREE.TubeGeometry(crownRib, 1, 0.072, 5, false)));
   }
 
-  // 4 Hanging Wrought-Iron & Brass Greenhouse Lanterns suspended above workbench
+  // 4 Hanging Wrought-Iron & Brass Greenhouse Caged Lanterns suspended above expanded workbench
   const lanternCoords: [number, number, number][] = [
-    [-5.2, 5.1, -3.6],
-    [5.2, 5.1, -3.6],
-    [-5.4, 5.1, 3.8],
-    [5.4, 5.1, 3.8],
+    [-10.4, 9.8, -7.2],
+    [10.4, 9.8, -7.2],
+    [-10.8, 9.8, 7.6],
+    [10.8, 9.8, 7.6],
   ];
   lanternCoords.forEach(([lx, ly, lz], idx) => {
-    const chain = new THREE.CylinderGeometry(0.02, 0.02, 2.2, 5);
-    chain.translate(lx, ly + 1.4, lz);
+    const chain = new THREE.CylinderGeometry(0.03, 0.03, 4.1, 6);
+    chain.translate(lx, ly + 2.85, lz);
     ghIronGeos.push(normalizeForMerge(chain));
 
-    const cap = new THREE.ConeGeometry(0.34, 0.28, 6);
-    cap.translate(lx, ly + 0.34, lz);
-    lanternBrassGeos.push(normalizeForMerge(cap));
+    const bailRing = new THREE.TorusGeometry(0.115, 0.022, 5, 10);
+    bailRing.translate(lx, ly + 0.85, lz);
+    lanternBrassGeos.push(normalizeForMerge(bailRing));
 
-    const base = new THREE.CylinderGeometry(0.24, 0.18, 0.1, 6);
-    base.translate(lx, ly - 0.28, lz);
-    lanternBrassGeos.push(normalizeForMerge(base));
-
-    const core = new THREE.CylinderGeometry(0.2, 0.16, 0.44, 6);
-    core.translate(lx, ly - 0.02, lz);
-    lanternAmberGeos.push(normalizeForMerge(core));
-    haloPointsData.push({ pos: [lx, ly - 0.02, lz], size: 2.35, phase: idx * 1.47 });
+    addConservatoryCagedLantern(lx, ly - 0.04, lz, 1.88);
+    haloPointsData.push({ pos: [lx, ly - 0.04, lz], size: 3.85, phase: idx * 1.47 });
   });
 
-  // 4 Floor-Standing Vintage Cast-Iron Conservatory Gas Lamps (y = -2.2..2.55)
-  const floorLampAngles = [0.46, 2.68, 3.68, 5.74];
+  // 4 Floor-Standing Vintage Cast-Iron Conservatory Gas Lamps seated at FLOOR_Y = -3.6
+  const floorLampAngles = [0.36, 2.78, 3.55, 5.88];
+  const lampPedPts = [
+    new THREE.Vector2(0.0, 0.0),
+    new THREE.Vector2(0.45, 0.0),
+    new THREE.Vector2(0.4, 0.2),
+    new THREE.Vector2(0.28, 0.42),
+    new THREE.Vector2(0.23, 0.96),
+    new THREE.Vector2(0.14, 1.12),
+    new THREE.Vector2(0.115, 2.45),
+    new THREE.Vector2(0.092, 7.85),
+    new THREE.Vector2(0.2, 7.98),
+    new THREE.Vector2(0.0, 7.98),
+  ];
   floorLampAngles.forEach((a, idx) => {
-    const lx = Math.cos(a) * 8.45;
-    const lz = Math.sin(a) * 8.45;
-    const ped = new THREE.CylinderGeometry(0.16, 0.26, 0.55, 8);
-    ped.translate(lx, -1.92, lz);
-    ghIronGeos.push(normalizeForMerge(ped));
+    const lx = Math.cos(a) * 17.6;
+    const lz = Math.sin(a) * 17.6;
+    const lampColumn = new THREE.LatheGeometry(lampPedPts, 10);
+    lampColumn.translate(lx, -3.6, lz);
+    ghIronGeos.push(normalizeForMerge(lampColumn));
 
-    const post = new THREE.CylinderGeometry(0.055, 0.085, 4.2, 8);
-    post.translate(lx, 0.35, lz);
-    ghIronGeos.push(normalizeForMerge(post));
-
-    const collarRing = new THREE.TorusGeometry(0.14, 0.025, 6, 12);
+    const collarRing = new THREE.TorusGeometry(0.22, 0.036, 6, 12);
     collarRing.rotateX(Math.PI / 2);
-    collarRing.translate(lx, 2.42, lz);
+    collarRing.translate(lx, 4.4, lz);
     lanternBrassGeos.push(normalizeForMerge(collarRing));
 
-    const lampGlobe = new THREE.CylinderGeometry(0.2, 0.15, 0.44, 6);
-    lampGlobe.translate(lx, 2.66, lz);
-    lanternAmberGeos.push(normalizeForMerge(lampGlobe));
-
-    const lampCap = new THREE.ConeGeometry(0.28, 0.24, 6);
-    lampCap.translate(lx, 2.98, lz);
-    lanternBrassGeos.push(normalizeForMerge(lampCap));
-    haloPointsData.push({ pos: [lx, 2.66, lz], size: 2.25, phase: 2.8 + idx * 1.31 });
+    addConservatoryCagedLantern(lx, 4.92, lz, 1.72);
+    haloPointsData.push({ pos: [lx, 4.92, lz], size: 3.65, phase: 2.8 + idx * 1.31 });
   });
 
   const mergedStone = safeMerge(stoneGeos);
@@ -738,20 +1063,26 @@ export function buildWardianVessel(
   }
 
   const lanternGlowMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#ffd88e'),
-    emissive: new THREE.Color('#ff9d38'),
-    emissiveIntensity: 1.85,
-    roughness: 0.2,
+    color: new THREE.Color('#fff4cf'),
+    emissive: new THREE.Color('#ffaa3b'),
+    emissiveIntensity: 2.15,
+    roughness: 0.16,
   });
   const mergedLanternGlow = safeMerge(lanternAmberGeos);
   if (mergedLanternGlow) {
     root.add(new THREE.Mesh(mergedLanternGlow, lanternGlowMat));
   }
+  const mergedLanternGlass = safeMerge(lanternGlassGeos);
+  if (mergedLanternGlass) {
+    const lgm = new THREE.Mesh(mergedLanternGlass, lanternGlassMat);
+    lgm.renderOrder = 8;
+    root.add(lgm);
+  }
 
   // Translucent Conservatory Glass Walls, Vaulted Roof Dome & Glowing Stained-Glass Upper Frieze
-  const ghPaneGeo = new THREE.CylinderGeometry(ghRadius - 0.05, ghRadius - 0.05, 3.74, ghSides, 1, true);
+  const ghPaneGeo = new THREE.CylinderGeometry(ghRadius - 0.08, ghRadius - 0.08, 7.45, ghSides, 1, true);
   ghPaneGeo.rotateY(ghHalfBay);
-  ghPaneGeo.translate(0, 2.18, 0);
+  ghPaneGeo.translate(0, 4.4, 0);
   const ghPaneMat = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color('#2c443d'),
     roughness: 0.22,
@@ -765,7 +1096,7 @@ export function buildWardianVessel(
   root.add(new THREE.Mesh(ghPaneGeo, ghPaneMat));
 
   // Vaulted upper glass roof panels matching exact roofCurvePts profile & ghHalfBay orientation
-  const roofGlazePts = roofCurvePts.map((pt) => new THREE.Vector2(pt.x - 0.03, pt.y));
+  const roofGlazePts = roofCurvePts.map((pt) => new THREE.Vector2(pt.x - 0.05, pt.y));
   const ghRoofPaneGeo = new THREE.LatheGeometry(roofGlazePts, ghSides);
   ghRoofPaneGeo.rotateY(ghHalfBay);
   const ghRoofMat = new THREE.MeshPhysicalMaterial({
@@ -780,10 +1111,10 @@ export function buildWardianVessel(
   });
   root.add(new THREE.Mesh(ghRoofPaneGeo, ghRoofMat));
 
-  // Leaded stained-glass upper frieze neatly filling the bay band between y = 2.75 and y = 4.05 eaves
-  const transomGeo = new THREE.CylinderGeometry(ghRadius - 0.075, ghRadius - 0.075, 1.3, ghSides, 1, true);
+  // Leaded stained-glass upper frieze neatly filling the bay band between y = 5.55 and y = 8.15 eaves
+  const transomGeo = new THREE.CylinderGeometry(ghRadius - 0.12, ghRadius - 0.12, 2.6, ghSides, 1, true);
   transomGeo.rotateY(ghHalfBay);
-  transomGeo.translate(0, 3.4, 0);
+  transomGeo.translate(0, 6.85, 0);
   const transomMat = new THREE.MeshStandardMaterial({
     map: textures.leadedGlassAlbedo,
     emissiveMap: textures.leadedGlassAlbedo,
@@ -797,43 +1128,115 @@ export function buildWardianVessel(
   });
   root.add(new THREE.Mesh(transomGeo, transomMat));
 
-  // Sculpted Multi-Whorl Spruces, Wind-Swept Scots Pines & Sinuous Silver Birches
-  const lightSnowMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#cbd9e2'),
-    roughness: 0.9,
+  // Physically-Based Crystalline Powder Snow Material for 3D Snowbanks, Caps & Drift Cushions
+  const lightSnowMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color('#dde8f2'),
+    roughness: 0.64,
     metalness: 0.0,
-    envMapIntensity: 0.22,
+    sheen: 0.55,
+    sheenRoughness: 0.72,
+    sheenColor: new THREE.Color('#cfe4ff'),
+    clearcoat: 0.14,
+    clearcoatRoughness: 0.46,
+    envMapIntensity: 0.38,
   });
-  const dummy = new THREE.Object3D();
-
-  const groundOuterY = (ox: number, oz: number) => {
-    const dist = Math.hypot(ox, oz);
-    const hillWave = 0.65 + 0.55 * Math.sin(ox * 0.21) * Math.cos(oz * 0.19);
-    const ridgeWave = Math.sin(ox * 0.12 + oz * 0.08) * 0.5 + 0.5;
-    return (
-      -2.25 +
-      Math.min(
-        5.2,
-        Math.max(0, (dist - 12.6) * 0.12) * hillWave + Math.max(0, dist - 22) * 0.055 * ridgeWave,
-      )
-    );
+  lightSnowMat.customProgramCacheKey = () => 'crystalline_snow_cushion';
+  lightSnowMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = snowUniforms.uTime;
+    shader.uniforms.uNight = snowUniforms.uNight;
+    shader.vertexShader =
+      `varying vec3 vSnowWPos;\n` +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+         vec4 snWorld = vec4(transformed, 1.0);
+         #ifdef USE_INSTANCING
+           snWorld = instanceMatrix * snWorld;
+         #endif
+         vSnowWPos = (modelMatrix * snWorld).xyz;`,
+      );
+    shader.fragmentShader =
+      `uniform float uTime;\nuniform float uNight;\nvarying vec3 vSnowWPos;\n
+       float snHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+       float snNoise(vec2 p) {
+         vec2 i = floor(p);
+         vec2 f = fract(p);
+         vec2 u = f * f * (3.0 - 2.0 * f);
+         return mix(
+           mix(snHash(i), snHash(i + vec2(1.0, 0.0)), u.x),
+           mix(snHash(i + vec2(0.0, 1.0)), snHash(i + vec2(1.0, 1.0)), u.x),
+           u.y
+         );
+       }\n` +
+      shader.fragmentShader
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+           float snRip = snNoise(vSnowWPos.xz * vec2(1.4, 0.65));
+           float snGrain = snNoise(vSnowWPos.xz * 9.0);
+           vec3 snHollow = vec3(0.58, 0.68, 0.80);
+           vec3 snPeak = vec3(0.92, 0.96, 0.99);
+           diffuseColor.rgb *= mix(snHollow, snPeak, clamp(snRip * 0.65 + snGrain * 0.35, 0.0, 1.0));`,
+        )
+        .replace(
+          '#include <emissivemap_fragment>',
+          `#include <emissivemap_fragment>
+           float snCell = snHash(floor(vSnowWPos.xz * 34.0));
+           vec3 snVDir = normalize(vViewPosition);
+           float snGlint = pow(max(0.0, sin(snCell * 62.83 + dot(snVDir.xz, vec2(8.5, 12.0)) + uTime * 0.38)), 18.0);
+           float snSpark = step(0.91, snCell) * snGlint;
+           totalEmissiveRadiance += vec3(0.80, 0.90, 1.0) * snSpark * 0.88;
+           totalEmissiveRadiance += vec3(0.042, 0.06, 0.088) * (1.0 - uNight * 0.42);`,
+        );
   };
+  const dummy = new THREE.Object3D();
 
   const outerTrees = buildOuterWoodlandTrees(textures, groundOuterY);
   root.add(outerTrees.group);
 
-  // Outer Forest Mossy Boulders with Light Snow Caps + Exterior Sill Dusting along Conservatory Buttresses
-  const outerRockGeo = new THREE.DodecahedronGeometry(1.1, 1);
-  const outerRockMesh = new THREE.InstancedMesh(outerRockGeo, stoneWallMat, 24);
-  const outerRockSnowMesh = new THREE.InstancedMesh(outerRockGeo, lightSnowMat, 24);
-  for (let i = 0; i < 24; i++) {
-    const a = (i / 24) * Math.PI * 2 + 0.15;
-    const r = 13.1 + (i % 3) * 1.95;
-    const rx = Math.cos(a) * r;
+  const outerSanctuary = buildOuterSanctuary(
+    textures,
+    stoneWallMat,
+    ironMat,
+    brassMat,
+    lanternGlowMat,
+    lightSnowMat,
+    outerTrees.pineBarkMat,
+    lanternGlassMat,
+  );
+  root.add(outerSanctuary.group);
+  haloPointsData.push(...outerSanctuary.haloPoints);
+
+  const yuleDecor = buildYuleDecor(
+    textures,
+    brassMat,
+    darkTrimWoodMat,
+    ghRadius,
+    ghSides,
+    ghHalfBay,
+    ghApothem,
+  );
+  yuleDecor.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.75));
+  root.add(yuleDecor.group);
+  haloPointsData.push(...yuleDecor.haloPoints);
+
+  // Outer Forest Mossy Boulders with Light Snow Caps + Exterior Sill Dusting along 2x Conservatory Buttresses
+  const outerRockGeo = new THREE.DodecahedronGeometry(1.45, 1);
+  const OUTER_ROCK_COUNT = 42;
+  const outerRockMesh = new THREE.InstancedMesh(outerRockGeo, stoneWallMat, OUTER_ROCK_COUNT);
+  const outerRockSnowMesh = new THREE.InstancedMesh(outerRockGeo, lightSnowMat, OUTER_ROCK_COUNT);
+  for (let i = 0; i < OUTER_ROCK_COUNT; i++) {
+    const a = (i / OUTER_ROCK_COUNT) * Math.PI * 2 + 0.14;
+    const r = 25.4 + (i % 4) * 3.1 + (i >= 24 ? 12.0 : 0.0);
+    let rx = Math.cos(a) * r;
     const rz = Math.sin(a) * r;
+    // Keep clear of North Avenue, Crossroads Plaza, Gazebo Spur, East Spur & Tarn
+    if (Math.abs(rx) < 5.6 && rz < -22.0 && rz > -68.0) rx += rx >= 0 ? 5.8 : -5.8;
+    if (Math.hypot(rx, rz + 44.0) < 9.5) rx += rx >= 0 ? 9.6 : -9.6;
+    if (Math.hypot(rx - TARN_CENTER_X, rz - TARN_CENTER_Z) < 12.5) rx -= 13.0;
     const ry = groundOuterY(rx, rz);
-    const sx = 0.78 + (i % 4) * 0.32;
-    const sy = 0.52 + (i % 3) * 0.24;
+    const sx = 0.88 + (i % 4) * 0.36;
+    const sy = 0.58 + (i % 3) * 0.28;
     dummy.position.set(rx, ry + sy * 0.35, rz);
     dummy.rotation.set(i * 0.5, i * 1.1, 0);
     dummy.scale.set(sx, sy, sx * 0.9);
@@ -852,15 +1255,16 @@ export function buildWardianVessel(
   root.add(outerRockMesh);
   root.add(outerRockSnowMesh);
 
-  // Delicate snow dusting perched atop exterior stone buttress capitals
+  // Sculpted rounded snow cushions perched squarely atop all 12 exterior stone buttress capitals
   const sillSnowGeos: THREE.BufferGeometry[] = [];
   for (let i = 0; i < ghSides; i++) {
-    const ang = (i / ghSides) * Math.PI * 2;
-    const px = Math.cos(ang) * (ghRadius + 0.16);
-    const pz = Math.sin(ang) * (ghRadius + 0.16);
-    const capSnow = new THREE.BoxGeometry(0.76, 0.08, 0.76);
+    const ang = (i / ghSides) * Math.PI * 2 + ghHalfBay;
+    const px = Math.cos(ang) * (ghRadius + 0.14);
+    const pz = Math.sin(ang) * (ghRadius + 0.14);
+    const capSnow = new THREE.SphereGeometry(0.76, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.56);
+    capSnow.scale(1.04, 0.28, 1.04);
     capSnow.rotateY(-ang);
-    capSnow.translate(px, 1.07, pz);
+    capSnow.translate(px, 2.18, pz);
     sillSnowGeos.push(normalizeForMerge(capSnow));
   }
   const mergedSillSnow = safeMerge(sillSnowGeos);
@@ -868,56 +1272,110 @@ export function buildWardianVessel(
     root.add(new THREE.Mesh(mergedSillSnow, lightSnowMat));
   }
 
-  // 4 Vintage Cast-Iron Garden Path Lantern Posts outside the glasshouse walls
-  const gardenLampAngles = [0.22, 1.85, 3.35, 5.15];
+  // 6 Vintage Cast-Iron Caged Garden Path Lantern Posts circling the 2x glasshouse grounds
+  const gardenLampAngles = [0.22, 1.25, 2.25, 3.25, 4.18, 5.25];
   const gardenIronGeos: THREE.BufferGeometry[] = [];
   const gardenGlowGeos: THREE.BufferGeometry[] = [];
+  const gardenGlassGeos: THREE.BufferGeometry[] = [];
   const gardenBrassGeos: THREE.BufferGeometry[] = [];
+  const gardenPostPts = [
+    new THREE.Vector2(0.0, 0.0),
+    new THREE.Vector2(0.32, 0.0),
+    new THREE.Vector2(0.27, 0.2),
+    new THREE.Vector2(0.18, 0.42),
+    new THREE.Vector2(0.14, 1.05),
+    new THREE.Vector2(0.095, 1.28),
+    new THREE.Vector2(0.082, 5.15),
+    new THREE.Vector2(0.17, 5.26),
+    new THREE.Vector2(0.0, 5.26),
+  ];
   gardenLampAngles.forEach((a, idx) => {
-    const lx = Math.cos(a) * 13.6;
-    const lz = Math.sin(a) * 13.6;
+    const lx = Math.cos(a) * 26.8;
+    const lz = Math.sin(a) * 26.8;
     const ly = groundOuterY(lx, lz);
-    const post = new THREE.CylinderGeometry(0.06, 0.11, 3.6, 7);
-    post.translate(lx, ly + 1.75, lz);
+    const post = new THREE.LatheGeometry(gardenPostPts, 8);
+    post.translate(lx, ly, lz);
     gardenIronGeos.push(normalizeForMerge(post));
 
-    const globe = new THREE.CylinderGeometry(0.18, 0.14, 0.38, 6);
-    globe.translate(lx, ly + 3.68, lz);
-    gardenGlowGeos.push(normalizeForMerge(globe));
+    const collar = new THREE.TorusGeometry(0.18, 0.03, 5, 10);
+    collar.rotateX(Math.PI / 2);
+    collar.translate(lx, ly + 5.26, lz);
+    gardenBrassGeos.push(normalizeForMerge(collar));
 
-    const cap = new THREE.ConeGeometry(0.28, 0.24, 6);
-    cap.translate(lx, ly + 3.96, lz);
+    const baseTray = new THREE.CylinderGeometry(0.24, 0.17, 0.09, 6);
+    baseTray.translate(lx, ly + 5.32, lz);
+    gardenBrassGeos.push(normalizeForMerge(baseTray));
+
+    const upperRing = new THREE.TorusGeometry(0.28, 0.024, 5, 6);
+    upperRing.rotateX(Math.PI / 2);
+    upperRing.rotateY(Math.PI / 6);
+    upperRing.translate(lx, ly + 5.84, lz);
+    gardenIronGeos.push(normalizeForMerge(upperRing));
+
+    for (let r = 0; r < 6; r++) {
+      const ra = (r / 6) * Math.PI * 2 + Math.PI / 6;
+      const rib = new THREE.LineCurve3(
+        new THREE.Vector3(lx + Math.cos(ra) * 0.2, ly + 5.35, lz + Math.sin(ra) * 0.2),
+        new THREE.Vector3(lx + Math.cos(ra) * 0.28, ly + 5.84, lz + Math.sin(ra) * 0.28),
+      );
+      gardenIronGeos.push(normalizeForMerge(new THREE.TubeGeometry(rib, 1, 0.018, 5, false)));
+    }
+
+    const glassBody = new THREE.CylinderGeometry(0.26, 0.19, 0.5, 6);
+    glassBody.translate(lx, ly + 5.6, lz);
+    gardenGlassGeos.push(normalizeForMerge(glassBody));
+
+    const innerFlame = new THREE.LatheGeometry(lanternFlamePts, 8);
+    innerFlame.scale(1.75, 1.75, 1.75);
+    innerFlame.translate(lx, ly + 5.42, lz);
+    gardenGlowGeos.push(normalizeForMerge(innerFlame));
+
+    const cap = new THREE.ConeGeometry(0.39, 0.24, 6);
+    cap.translate(lx, ly + 5.96, lz);
     gardenBrassGeos.push(normalizeForMerge(cap));
-    haloPointsData.push({ pos: [lx, ly + 3.68, lz], size: 2.15, phase: 4.1 + idx * 1.15 });
+
+    const topCap = new THREE.ConeGeometry(0.18, 0.15, 6);
+    topCap.translate(lx, ly + 6.1, lz);
+    gardenBrassGeos.push(normalizeForMerge(topCap));
+
+    haloPointsData.push({ pos: [lx, ly + 5.6, lz], size: 3.45, phase: 4.1 + idx * 1.15 });
   });
   const mergedGardenIron = safeMerge(gardenIronGeos);
   if (mergedGardenIron) root.add(new THREE.Mesh(mergedGardenIron, ironMat));
   const mergedGardenGlow = safeMerge(gardenGlowGeos);
   if (mergedGardenGlow) root.add(new THREE.Mesh(mergedGardenGlow, lanternGlowMat));
+  const mergedGardenGlass = safeMerge(gardenGlassGeos);
+  if (mergedGardenGlass) {
+    const ggm = new THREE.Mesh(mergedGardenGlass, lanternGlassMat);
+    ggm.renderOrder = 8;
+    root.add(ggm);
+  }
   const mergedGardenBrass = safeMerge(gardenBrassGeos);
   if (mergedGardenBrass) root.add(new THREE.Mesh(mergedGardenBrass, brassMat));
 
-  // Climbing Conservatory Ivy Leaves along Stone Buttress Piers & Arches (aligned to ghHalfBay!)
-  const ivyGeo = new THREE.CircleGeometry(0.22, 5);
+  // Climbing Conservatory Ivy Leaves along 2x Stone Buttress Piers & Arches (aligned to ghHalfBay!)
+  const ivyGeo = new THREE.CircleGeometry(0.38, 5);
   const ivyMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color('#264724'),
-    roughness: 0.74,
-    envMapIntensity: 0.32,
+    normalMap: textures.fernNormal,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughness: 0.68,
+    envMapIntensity: 0.36,
     side: THREE.DoubleSide,
   });
-  const ivyCount = 264;
+  const ivyCount = 384;
   const ivyMesh = new THREE.InstancedMesh(ivyGeo, ivyMat, ivyCount);
   const colTmp = new THREE.Color();
   const ivyPalette = ['#1f3e1e', '#2d5228', '#385d2d', '#1c351a'];
   for (let i = 0; i < ivyCount; i++) {
     const pillar = i % ghSides;
     const step = Math.floor(i / ghSides);
-    const a = (pillar / ghSides) * Math.PI * 2 + ghHalfBay + Math.sin(step * 1.1) * 0.035;
-    const y = -1.6 + step * 0.36;
-    const r = ghRadius - 0.36 - Math.max(0, y - 1.5) * 0.08;
+    const a = (pillar / ghSides) * Math.PI * 2 + ghHalfBay + Math.sin(step * 1.1) * 0.032;
+    const y = -2.85 + step * 0.34;
+    const r = ghRadius - 0.64 - Math.max(0, y - 3.0) * 0.06;
     dummy.position.set(Math.cos(a) * r, y, Math.sin(a) * r);
     dummy.rotation.set(step * 0.7, -a + Math.PI / 2, step * 0.9);
-    dummy.scale.setScalar(0.65 + (i % 4) * 0.22);
+    dummy.scale.setScalar(0.68 + (i % 4) * 0.22);
     dummy.updateMatrix();
     ivyMesh.setMatrixAt(i, dummy.matrix);
     colTmp.set(ivyPalette[i % ivyPalette.length]);
@@ -930,9 +1388,11 @@ export function buildWardianVessel(
 
   // Corner Conservatory Potted Trees, Grounded Multi-Tier Specimen Racks, Cloches & Hanging Baskets
   const terraMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#7a4530'),
-    roughness: 0.86,
-    envMapIntensity: 0.32,
+    color: new THREE.Color('#864c34'),
+    normalMap: textures.stoneNormal,
+    normalScale: new THREE.Vector2(0.38, 0.38),
+    roughness: 0.82,
+    envMapIntensity: 0.34,
   });
   const ghPotGeos: THREE.BufferGeometry[] = [];
   const ghFoliageGeos: THREE.BufferGeometry[] = [];
@@ -940,111 +1400,234 @@ export function buildWardianVessel(
   const rackIronGeos: THREE.BufferGeometry[] = [];
   const clocheGlassGeos: THREE.BufferGeometry[] = [];
 
-  const potAngles = [0.65, 1.35, 2.45, 3.75, 4.95, 5.65];
+  const urnPotPts = [
+    new THREE.Vector2(0.0, 0.0),
+    new THREE.Vector2(0.42, 0.0),
+    new THREE.Vector2(0.43, 0.08),
+    new THREE.Vector2(0.39, 0.12),
+    new THREE.Vector2(0.45, 0.45),
+    new THREE.Vector2(0.54, 0.78),
+    new THREE.Vector2(0.6, 0.84),
+    new THREE.Vector2(0.58, 0.9),
+    new THREE.Vector2(0.5, 0.9),
+    new THREE.Vector2(0.48, 0.78),
+  ];
+
+  const buildArchingBotanicalFrond = (
+    length: number,
+    width: number,
+    archRise: number,
+    droop: number,
+    yaw: number,
+    ox: number,
+    oy: number,
+    oz: number,
+  ): THREE.BufferGeometry => {
+    const segs = 6;
+    const positions: number[] = [];
+    const uvs: number[] = [];
+    const indices: number[] = [];
+    const cosY = Math.cos(yaw);
+    const sinY = Math.sin(yaw);
+    const rx = -sinY;
+    const rz = cosY;
+
+    for (let s = 0; s <= segs; s++) {
+      const t = s / segs;
+      const reach = t * length;
+      const py = oy + Math.sin(t * Math.PI * 0.72) * archRise - Math.pow(t, 1.85) * droop;
+      const cx = ox + cosY * reach;
+      const cz = oz + sinY * reach;
+      const halfW = width * Math.sin(Math.pow(t, 0.62) * Math.PI) * (0.85 + 0.15 * Math.sin(t * 14));
+      const keelDrop = Math.min(0.06, width * 0.25) * (1 - t * 0.6);
+
+      // Left edge, center midrib crest, right edge
+      positions.push(cx - rx * halfW, py - keelDrop, cz - rz * halfW);
+      positions.push(cx, py + keelDrop * 0.45, cz);
+      positions.push(cx + rx * halfW, py - keelDrop, cz + rz * halfW);
+      uvs.push(0, t, 0.5, t, 1, t);
+    }
+
+    for (let s = 0; s < segs; s++) {
+      const r0 = s * 3;
+      const r1 = (s + 1) * 3;
+      indices.push(r0, r1, r1 + 1, r0, r1 + 1, r0 + 1);
+      indices.push(r0 + 1, r1 + 1, r1 + 2, r0 + 1, r1 + 2, r0 + 2);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    return geo;
+  };
+
+  const potAngles = [0.52, 1.28, 1.98, 2.68, 3.68, 5.75];
+  const pScale = 1.8;
   potAngles.forEach((a, idx) => {
-    const px = Math.cos(a) * 9.15;
-    const pz = Math.sin(a) * 9.15;
-    const pot = new THREE.CylinderGeometry(0.55, 0.38, 0.95, 10);
-    pot.translate(px, -1.72, pz);
+    const px = Math.cos(a) * 18.6;
+    const pz = Math.sin(a) * 18.6;
+    const pot = new THREE.LatheGeometry(urnPotPts, 16);
+    pot.scale(pScale, pScale, pScale);
+    pot.translate(px, -3.6, pz);
     ghPotGeos.push(normalizeForMerge(pot));
 
-    for (let f = 0; f < 5; f++) {
-      const fa = f * 1.25 + idx;
-      const frond = new THREE.ConeGeometry(0.45, 1.85, 5);
-      frond.rotateX(0.55 + (f % 2) * 0.25);
-      frond.rotateY(fa);
-      frond.translate(px + Math.cos(fa) * 0.22, -0.55, pz + Math.sin(fa) * 0.22);
-      ghFoliageGeos.push(normalizeForMerge(frond));
+    // Dark soil mound inside terracotta urn
+    const potSoil = new THREE.SphereGeometry(0.47 * pScale, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.4);
+    potSoil.scale(1, 0.24, 1);
+    potSoil.translate(px, -3.6 + 0.78 * pScale, pz);
+    shelfWoodGeos.push(normalizeForMerge(potSoil));
+
+    if (idx % 2 === 0) {
+      // Sculpted Multi-Branch Conservatory Bay Laurel / Citrus Specimen Tree
+      const trunkCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(px, -3.6 + 0.8 * pScale, pz),
+        new THREE.Vector3(px + Math.cos(idx) * 0.14, -3.6 + 1.45 * pScale, pz + Math.sin(idx) * 0.14),
+        new THREE.Vector3(px - Math.cos(idx) * 0.08, -3.6 + 2.1 * pScale, pz + Math.sin(idx) * 0.09),
+      ]);
+      shelfWoodGeos.push(normalizeForMerge(new THREE.TubeGeometry(trunkCurve, 6, 0.075 * pScale, 7, false)));
+
+      for (let b = 0; b < 5; b++) {
+        const ba = (b / 5) * Math.PI * 2 + idx * 0.7;
+        const limbEndX = px + Math.cos(ba) * (0.42 + (b % 2) * 0.14) * pScale;
+        const limbEndY = -3.6 + (2.0 + (b % 3) * 0.28) * pScale;
+        const limbEndZ = pz + Math.sin(ba) * (0.42 + (b % 2) * 0.14) * pScale;
+        const branchCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(px, -3.6 + (1.62 + (b % 2) * 0.16) * pScale, pz),
+          new THREE.Vector3(limbEndX, limbEndY, limbEndZ),
+        ]);
+        shelfWoodGeos.push(normalizeForMerge(new THREE.TubeGeometry(branchCurve, 3, 0.032 * pScale, 6, false)));
+
+        // Layered botanical leaf clusters around each branch crown
+        for (let l = 0; l < 4; l++) {
+          const la = ba + l * 1.55;
+          const leafCluster = new THREE.IcosahedronGeometry((0.24 + ((b + l) % 2) * 0.07) * pScale, 1);
+          leafCluster.scale(1.18, 0.72, 1.05);
+          leafCluster.rotateY(la);
+          leafCluster.translate(
+            limbEndX + Math.cos(la) * 0.16 * pScale,
+            limbEndY + (0.12 + (l % 2) * 0.1) * pScale,
+            limbEndZ + Math.sin(la) * 0.16 * pScale,
+          );
+          ghFoliageGeos.push(normalizeForMerge(leafCluster));
+        }
+      }
+      // Crown apex foliage cluster
+      const apexCrown = new THREE.IcosahedronGeometry(0.32 * pScale, 1);
+      apexCrown.scale(1.1, 0.82, 1.1);
+      apexCrown.translate(px, -3.6 + 2.45 * pScale, pz);
+      ghFoliageGeos.push(normalizeForMerge(apexCrown));
+    } else {
+      // Conservatory Arched Parlour Palm / Tree-Fern with Ringed Woody Caudex & 11 Pinnate Fronds
+      const stem = new THREE.CylinderGeometry(0.085 * pScale, 0.14 * pScale, 0.82 * pScale, 9);
+      stem.translate(px, -3.6 + 1.18 * pScale, pz);
+      shelfWoodGeos.push(normalizeForMerge(stem));
+
+      for (let f = 0; f < 11; f++) {
+        const tier = f < 5 ? 0 : 1;
+        const fa = (f / (tier === 0 ? 5 : 6)) * Math.PI * 2 + idx * 0.5 + tier * 0.42;
+        const len = (tier === 0 ? 1.48 : 1.16) * pScale;
+        const arch = (tier === 0 ? 0.52 : 0.72) * pScale;
+        const droop = (tier === 0 ? 0.84 : 0.56) * pScale;
+        const frond = buildArchingBotanicalFrond(
+          len,
+          (0.28 - tier * 0.05) * pScale,
+          arch,
+          droop,
+          fa,
+          px,
+          -3.6 + (1.52 + tier * 0.12) * pScale,
+          pz,
+        );
+        ghFoliageGeos.push(normalizeForMerge(frond));
+      }
     }
   });
 
-  // 4 Tall Multi-Tiered Grounded Timber Specimen Racks along conservatory perimeter (y = -2.2..1.75)
-  const rackBays = [Math.PI * 0.82, Math.PI * 1.12, Math.PI * 1.88, Math.PI * 0.14];
+  // 4 Tall Multi-Tiered Grounded Timber Specimen Racks along 2x conservatory perimeter (y = -3.6..+2.9)
+  const rackBays = [Math.PI * 0.3, Math.PI * 0.72, Math.PI * 1.1, Math.PI * 1.9];
   rackBays.forEach((ang, rIdx) => {
-    const rx = Math.cos(ang) * 9.85;
-    const rz = Math.sin(ang) * 9.85;
+    const rx = Math.cos(ang) * 19.6;
+    const rz = Math.sin(ang) * 19.6;
     const yaw = -ang + Math.PI / 2;
     const tx = Math.cos(yaw);
     const tz = -Math.sin(yaw);
 
-    // Two tall vertical posts anchored flush on stone floor (y = -2.2)
-    [-1.12, 1.12].forEach((sideOffset) => {
-      const post = new THREE.BoxGeometry(0.11, 3.95, 0.11);
+    // Two tall vertical posts anchored flush on stone floor (y = -3.6)
+    [-1.85, 1.85].forEach((sideOffset) => {
+      const post = new THREE.BoxGeometry(0.18, 6.5, 0.18);
       post.rotateY(yaw);
-      post.translate(rx + tx * sideOffset, -0.22, rz + tz * sideOffset);
+      post.translate(rx + tx * sideOffset, -0.35, rz + tz * sideOffset);
       shelfWoodGeos.push(normalizeForMerge(post));
     });
 
     // Three shelf tiers populated with terracotta pots, glowing bell-jar cloches & foliage
-    [-1.15, 0.1, 1.35].forEach((shelfY, tierIdx) => {
-      const plank = new THREE.BoxGeometry(2.5, 0.1, 0.88);
+    [-1.95, 0.1, 2.15].forEach((shelfY, tierIdx) => {
+      const plank = new THREE.BoxGeometry(4.15, 0.16, 1.45);
       plank.rotateY(yaw);
       plank.translate(rx, shelfY, rz);
       shelfWoodGeos.push(normalizeForMerge(plank));
 
       for (let p = -1; p <= 1; p++) {
-        const px = rx + tx * p * 0.72;
-        const pz = rz + tz * p * 0.72;
-        const smallPot = new THREE.CylinderGeometry(0.17, 0.12, 0.28, 9);
-        smallPot.translate(px, shelfY + 0.19, pz);
+        const px = rx + tx * p * 1.18;
+        const pz = rz + tz * p * 1.18;
+        const smallPot = new THREE.CylinderGeometry(0.28, 0.2, 0.46, 9);
+        smallPot.translate(px, shelfY + 0.31, pz);
         ghPotGeos.push(normalizeForMerge(smallPot));
 
-        const sprout = new THREE.DodecahedronGeometry(0.18 + ((rIdx + p + tierIdx) % 2) * 0.05, 1);
+        const sprout = new THREE.DodecahedronGeometry(0.3 + ((rIdx + p + tierIdx) % 2) * 0.08, 1);
         sprout.scale(1, 0.9, 1);
-        sprout.translate(px, shelfY + 0.42, pz);
+        sprout.translate(px, shelfY + 0.68, pz);
         ghFoliageGeos.push(normalizeForMerge(sprout));
 
         // Add protective glass bell-jar cloche over selected shelf specimens
         if ((rIdx + tierIdx + p) % 3 === 0) {
-          const dome = new THREE.CylinderGeometry(0.24, 0.24, 0.42, 10, 1, true);
-          dome.translate(px, shelfY + 0.26, pz);
+          const dome = new THREE.CylinderGeometry(0.39, 0.39, 0.68, 10, 1, true);
+          dome.translate(px, shelfY + 0.42, pz);
           clocheGlassGeos.push(normalizeForMerge(dome));
         }
       }
     });
   });
 
-  // 3 Hanging Fern Baskets + 2 Suspended Glass Terrarium Orbs from vault ribs
+  // 3 Hanging Fern Baskets + 2 Suspended Glass Terrarium Orbs from high 2x vault ribs
   const basketCoords: [number, number, number][] = [
-    [-4.3, 4.35, -5.2],
-    [4.3, 4.35, -5.2],
-    [0.0, 5.15, -6.4],
+    [-8.6, 8.7, -10.5],
+    [8.6, 8.7, -10.5],
+    [0.0, 10.2, -12.8],
   ];
   basketCoords.forEach(([bx, by, bz]) => {
-    const chain = new THREE.CylinderGeometry(0.018, 0.018, 2.6, 5);
-    chain.translate(bx, by + 1.35, bz);
+    const chain = new THREE.CylinderGeometry(0.03, 0.03, 5.2, 5);
+    chain.translate(bx, by + 2.6, bz);
     rackIronGeos.push(normalizeForMerge(chain));
 
-    const bowl = new THREE.ConeGeometry(0.5, 0.42, 8);
+    const bowl = new THREE.ConeGeometry(0.86, 0.72, 8);
     bowl.rotateX(Math.PI);
-    bowl.translate(bx, by - 0.1, bz);
+    bowl.translate(bx, by - 0.18, bz);
     ghPotGeos.push(normalizeForMerge(bowl));
 
-    for (let k = 0; k < 6; k++) {
-      const ka = (k / 6) * Math.PI * 2;
-      const droop = new THREE.ConeGeometry(0.2, 1.05, 5);
-      droop.rotateX(2.1);
-      droop.rotateY(ka);
-      droop.translate(bx + Math.cos(ka) * 0.36, by - 0.25, bz + Math.sin(ka) * 0.36);
-      ghFoliageGeos.push(normalizeForMerge(droop));
+    for (let k = 0; k < 8; k++) {
+      const ka = (k / 8) * Math.PI * 2;
+      const droopFrond = buildArchingBotanicalFrond(1.65, 0.31, 0.28, 1.25, ka, bx + Math.cos(ka) * 0.44, by + 0.06, bz + Math.sin(ka) * 0.44);
+      ghFoliageGeos.push(normalizeForMerge(droopFrond));
     }
   });
 
   const orbCoords: [number, number, number][] = [
-    [-2.4, 4.75, -4.1],
-    [2.4, 4.75, -4.1],
+    [-4.8, 9.4, -8.2],
+    [4.8, 9.4, -8.2],
   ];
   orbCoords.forEach(([ox, oy, oz]) => {
-    const chain = new THREE.CylinderGeometry(0.015, 0.015, 2.4, 5);
-    chain.translate(ox, oy + 1.4, oz);
+    const chain = new THREE.CylinderGeometry(0.024, 0.024, 4.8, 5);
+    chain.translate(ox, oy + 2.6, oz);
     rackIronGeos.push(normalizeForMerge(chain));
 
-    const orb = new THREE.SphereGeometry(0.38, 12, 10);
+    const orb = new THREE.SphereGeometry(0.65, 12, 10);
     orb.translate(ox, oy, oz);
     clocheGlassGeos.push(normalizeForMerge(orb));
 
-    const miniFern = new THREE.DodecahedronGeometry(0.18, 1);
-    miniFern.translate(ox, oy - 0.1, oz);
+    const miniFern = new THREE.DodecahedronGeometry(0.32, 1);
+    miniFern.translate(ox, oy - 0.16, oz);
     ghFoliageGeos.push(normalizeForMerge(miniFern));
   });
 
@@ -1073,131 +1656,274 @@ export function buildWardianVessel(
     root.add(cm);
   }
 
-  // 6. GPU-Animated Floating Enchanted Hogwarts Beeswax Candles & Dual Flame Cores (Zero CPU Loop)
-  const CANDLE_COUNT = 44;
+  // 6. GPU-Animated Floating Enchanted Beeswax Candles, Volumetric Convection Flame Shaders,
+  //    True Billboard Coronal Halos, 16 Enchanted Floating Hogwarts Brass Lamps & Rising Canopy Embers
+  const CANDLE_COUNT = 108;
   const candleUniforms = {
     uTime: { value: 0 },
     uNight: { value: 0.35 },
   };
+  const lampUniforms = {
+    uTime: { value: 0 },
+    uNight: { value: 0.35 },
+  };
+
+  const createConvectionFlameMaterial = (
+    uniforms: { uTime: { value: number }; uNight: { value: number } },
+    bobSpeed: number,
+    bobAmp: number,
+    swayX: number,
+    swayZ: number,
+    coreScale = 1.0,
+  ) =>
+    new THREE.ShaderMaterial({
+      uniforms,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      vertexShader: `
+        uniform float uTime;
+        uniform float uNight;
+        varying float vFlameY;
+        varying vec3 vNormalV;
+        varying vec3 vViewPos;
+        varying float vFlicker;
+        void main() {
+          vec3 pos = position;
+          float hNorm = clamp(uv.y, 0.0, 1.0);
+          vFlameY = hNorm;
+          vec3 origin = pos;
+          #ifdef USE_INSTANCING
+            origin = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
+          #endif
+          float phase = origin.x * 1.13 + origin.z * 0.91;
+          float flick = 0.90 + sin(uTime * 11.4 + phase * 3.7) * 0.11 + cos(uTime * 17.6 + phase * 5.3) * 0.05;
+          vFlicker = flick;
+
+          #ifdef USE_INSTANCING
+            pos.y *= flick * (0.95 + uNight * 0.25);
+            float curl = sin(uTime * 10.8 + phase * 2.9 - hNorm * 4.6) * 0.011 * ${coreScale.toFixed(2)} + cos(uTime * 6.4 + phase * 1.7) * 0.005 * ${coreScale.toFixed(2)};
+            pos.x += curl * smoothstep(0.08, 1.0, hNorm);
+            pos.z += cos(uTime * 8.9 + phase * 3.1 - hNorm * 3.8) * 0.007 * ${coreScale.toFixed(2)} * smoothstep(0.12, 1.0, hNorm);
+            vec4 wPos = instanceMatrix * vec4(pos, 1.0);
+            wPos.y += sin(uTime * ${bobSpeed.toFixed(3)} + phase) * ${bobAmp.toFixed(3)};
+            wPos.x += cos(uTime * 0.62 + phase) * ${swayX.toFixed(3)};
+            wPos.z += sin(uTime * 0.53 + phase * 1.37) * ${swayZ.toFixed(3)};
+            vec4 mvPos = modelViewMatrix * wPos;
+            vNormalV = normalize(normalMatrix * mat3(instanceMatrix) * normal);
+          #else
+            pos.x += sin(uTime * 9.8 + origin.x * 2.7 - hNorm * 4.4) * 0.0055 * smoothstep(0.1, 1.0, hNorm);
+            pos.z += cos(uTime * 8.1 + origin.z * 2.3 - hNorm * 3.9) * 0.004 * smoothstep(0.1, 1.0, hNorm);
+            vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
+            vNormalV = normalize(normalMatrix * normal);
+          #endif
+          vViewPos = -mvPos.xyz;
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: `
+        uniform float uNight;
+        varying float vFlameY;
+        varying vec3 vNormalV;
+        varying vec3 vViewPos;
+        varying float vFlicker;
+        void main() {
+          vec3 N = normalize(vNormalV);
+          vec3 V = normalize(vViewPos);
+          float fresnel = clamp(abs(dot(N, V)), 0.0, 1.0);
+          float edgeSoft = pow(fresnel, 0.85);
+
+          vec3 cRoot = vec3(0.20, 0.44, 1.0);
+          vec3 cHeart = vec3(1.0, 0.97, 0.84);
+          vec3 cMid = vec3(1.0, 0.64, 0.16);
+          vec3 cTip = vec3(0.94, 0.28, 0.05);
+
+          vec3 col = mix(cRoot, cHeart, smoothstep(0.03, 0.26, vFlameY));
+          col = mix(col, cMid, smoothstep(0.32, 0.72, vFlameY));
+          col = mix(col, cTip, smoothstep(0.74, 1.0, vFlameY));
+
+          float bodyMask = smoothstep(0.0, 0.11, vFlameY) * (1.0 - smoothstep(0.86, 1.0, vFlameY) * 0.42);
+          float intensity = (1.22 + uNight * 0.52) * (0.84 + 0.36 * fresnel) * vFlicker;
+          float alpha = clamp(edgeSoft * bodyMask * (0.88 + 0.12 * vFlicker), 0.0, 1.0);
+          if (alpha < 0.015) discard;
+          gl_FragColor = vec4(col * intensity * alpha, alpha);
+        }
+      `,
+    });
+
+  const createBillboardCoronaMaterial = (
+    uniforms: { uTime: { value: number }; uNight: { value: number } },
+    bobSpeed: number,
+    bobAmp: number,
+    swayX: number,
+    swayZ: number,
+    baseGlow: number,
+    starStrength: number,
+  ) =>
+    new THREE.ShaderMaterial({
+      uniforms,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      vertexShader: `
+        uniform float uTime;
+        uniform float uNight;
+        varying vec2 vUv;
+        varying float vFlicker;
+        varying float vPhase;
+        void main() {
+          vUv = uv;
+          vec3 origin = vec3(0.0);
+          float instScale = 1.0;
+          #ifdef USE_INSTANCING
+            origin = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
+            instScale = length(vec3(instanceMatrix[0][0], instanceMatrix[0][1], instanceMatrix[0][2]));
+          #endif
+          float phase = origin.x * 1.13 + origin.z * 0.91;
+          vPhase = phase;
+          float flick = 0.88 + sin(uTime * 9.4 + phase * 3.1) * 0.12 + cos(uTime * 15.1 + phase * 4.7) * 0.05;
+          vFlicker = flick;
+
+          vec3 worldCenter = origin;
+          worldCenter.y += sin(uTime * ${bobSpeed.toFixed(3)} + phase) * ${bobAmp.toFixed(3)};
+          worldCenter.x += cos(uTime * 0.62 + phase) * ${swayX.toFixed(3)};
+          worldCenter.z += sin(uTime * 0.53 + phase * 1.37) * ${swayZ.toFixed(3)};
+
+          vec4 mvCenter = modelViewMatrix * vec4(worldCenter, 1.0);
+          float sizeMod = instScale * flick * (0.84 + uNight * 0.44);
+          mvCenter.xy += position.xy * sizeMod;
+          gl_Position = projectionMatrix * mvCenter;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uNight;
+        varying vec2 vUv;
+        varying float vFlicker;
+        varying float vPhase;
+        void main() {
+          vec2 p = vUv - 0.5;
+          p.y -= 0.025;
+          vec2 ep = vec2(p.x * 2.15, p.y * 1.85);
+          float r = length(ep);
+          if (r >= 1.0) discard;
+
+          float innerCore = exp(-r * r * 15.0);
+          float midGlow = exp(-r * r * 4.4) * (1.0 - smoothstep(0.55, 1.0, r));
+          float outerBloom = pow(max(0.0, 1.0 - r), 2.75) * 0.44;
+
+          float rot = sin(uTime * 0.72 + vPhase) * 0.14;
+          float cs = cos(rot), sn = sin(rot);
+          vec2 rp = mat2(cs, -sn, sn, cs) * p;
+          float rayH = exp(-abs(rp.y) * 34.0) * exp(-abs(rp.x) * 6.4);
+          float rayV = exp(-abs(rp.x) * 34.0) * exp(-abs(rp.y) * 5.6);
+          float starRays = (rayH + rayV) * (1.0 - smoothstep(0.32, 0.94, r)) * ${starStrength.toFixed(3)};
+
+          vec3 cCore = vec3(1.0, 0.96, 0.80);
+          vec3 cAmber = vec3(1.0, 0.64, 0.19);
+          vec3 cOuter = vec3(0.95, 0.41, 0.09);
+
+          vec3 col = cOuter * outerBloom + cAmber * midGlow + cCore * (innerCore * 0.94 + starRays);
+          float alpha = (outerBloom + midGlow * 0.8 + innerCore * 0.75 + starRays) * (${baseGlow.toFixed(3)} + uNight * 0.52) * vFlicker;
+          if (alpha < 0.008) discard;
+          gl_FragColor = vec4(col * alpha, alpha);
+        }
+      `,
+    });
+
   const candleProfile = [
-    new THREE.Vector2(0.0, -0.2),
-    new THREE.Vector2(0.045, -0.2),
-    new THREE.Vector2(0.043, -0.02),
+    new THREE.Vector2(0.0, -0.21),
+    new THREE.Vector2(0.046, -0.21),
+    new THREE.Vector2(0.044, -0.02),
     new THREE.Vector2(0.039, 0.14),
-    new THREE.Vector2(0.045, 0.17), // melted wax drip collar
+    new THREE.Vector2(0.046, 0.172), // melted wax drip collar
     new THREE.Vector2(0.035, 0.19),
     new THREE.Vector2(0.012, 0.185),
     new THREE.Vector2(0.005, 0.22), // recessed wick tip
     new THREE.Vector2(0.0, 0.22),
   ];
-  const candleWaxGeo = new THREE.LatheGeometry(candleProfile, 10);
+  const candleWaxGeo = new THREE.LatheGeometry(candleProfile, 11);
   const candleWaxMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#efe4ca'),
-    roughness: 0.58,
+    color: new THREE.Color('#f1e6cc'),
+    roughness: 0.54,
     emissive: new THREE.Color('#8a521d'),
-    emissiveIntensity: 0.36,
+    emissiveIntensity: 0.28,
   });
   candleWaxMat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = candleUniforms.uTime;
+    shader.uniforms.uNight = candleUniforms.uNight;
     shader.vertexShader =
-      `uniform float uTime;\n` +
+      `uniform float uTime;\nvarying float vWaxGlow;\n` +
       shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
+        '#include <project_vertex>',
+        `vec4 mvPosition = vec4( transformed, 1.0 );
          #ifdef USE_INSTANCING
-           vec3 cOrigin = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
-           float cPhase = cOrigin.x * 1.13 + cOrigin.z * 0.91;
-           transformed.y += sin(uTime * 1.05 + cPhase) * 0.17;
-           transformed.x += cos(uTime * 0.62 + cPhase) * 0.045;
-         #endif`,
+           mvPosition = instanceMatrix * mvPosition;
+           vec3 cOrig = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
+           float cPh = cOrig.x * 1.13 + cOrig.z * 0.91;
+           mvPosition.y += sin(uTime * 1.05 + cPh) * 0.17;
+           mvPosition.x += cos(uTime * 0.62 + cPh) * 0.048;
+           mvPosition.z += sin(uTime * 0.53 + cPh * 1.37) * 0.032;
+           float wFlick = 0.88 + sin(uTime * 11.4 + cPh * 3.7) * 0.13;
+           vWaxGlow = smoothstep(-0.04, 0.20, transformed.y) * wFlick;
+         #else
+           vWaxGlow = smoothstep(0.26, 0.42, transformed.y) * (0.9 + sin(uTime * 10.2 + transformed.x * 2.1) * 0.1);
+         #endif
+         mvPosition = modelViewMatrix * mvPosition;
+         gl_Position = projectionMatrix * mvPosition;`,
+      );
+    shader.fragmentShader =
+      `uniform float uNight;\nvarying float vWaxGlow;\n` +
+      shader.fragmentShader.replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+         totalEmissiveRadiance += vec3(1.0, 0.56, 0.16) * pow(clamp(vWaxGlow, 0.0, 1.4), 1.6) * (0.48 + uNight * 0.58);`,
       );
   };
   const candlesMesh = new THREE.InstancedMesh(candleWaxGeo, candleWaxMat, CANDLE_COUNT);
   candlesMesh.frustumCulled = false;
 
-  // Sculpted glowing teardrop inner flame core
+  // Sculpted glowing teardrop inner flame core using Volumetric Convection Flame shader
   const flameCorePts = [
     new THREE.Vector2(0.0, 0.0),
-    new THREE.Vector2(0.024, 0.026),
-    new THREE.Vector2(0.022, 0.064),
-    new THREE.Vector2(0.01, 0.105),
-    new THREE.Vector2(0.0, 0.14),
+    new THREE.Vector2(0.025, 0.028),
+    new THREE.Vector2(0.023, 0.068),
+    new THREE.Vector2(0.011, 0.112),
+    new THREE.Vector2(0.0, 0.15),
   ];
-  const flameCoreGeo = new THREE.LatheGeometry(flameCorePts, 8);
-  const flameCoreMat = new THREE.MeshBasicMaterial({
-    color: new THREE.Color('#fff5c0'),
-    transparent: true,
-    opacity: 0.95,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-  });
-  flameCoreMat.onBeforeCompile = (shader) => {
-    shader.uniforms.uTime = candleUniforms.uTime;
-    shader.uniforms.uNight = candleUniforms.uNight;
-    shader.vertexShader =
-      `uniform float uTime;\nuniform float uNight;\n` +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-         #ifdef USE_INSTANCING
-           vec3 cOrigin = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
-           float cPhase = cOrigin.x * 1.13 + cOrigin.z * 0.91;
-           float flick = 0.88 + sin(uTime * 11.5 + cPhase * 3.7) * 0.14;
-           transformed.y *= flick * (0.9 + uNight * 0.25);
-           transformed.x += sin(uTime * 6.2 + cPhase * 2.3) * 0.006 * (transformed.y * 8.0);
-           transformed.y += sin(uTime * 1.05 + cPhase) * 0.17;
-           transformed.x += cos(uTime * 0.62 + cPhase) * 0.045;
-         #endif`,
-      );
-  };
+  const flameCoreGeo = new THREE.LatheGeometry(flameCorePts, 10);
+  const flameCoreMat = createConvectionFlameMaterial(candleUniforms, 1.05, 0.17, 0.048, 0.032, 1.0);
   const flameCoreMesh = new THREE.InstancedMesh(flameCoreGeo, flameCoreMat, CANDLE_COUNT);
   flameCoreMesh.frustumCulled = false;
   flameCoreMesh.renderOrder = 11;
 
-  // Outer warm amber halo cross-billboard around every candle flame
-  const flameA = new THREE.PlaneGeometry(0.46, 0.46);
-  const flameB = new THREE.PlaneGeometry(0.46, 0.46);
-  flameB.rotateY(Math.PI / 2);
-  const flameGeo = safeMerge([normalizeForMerge(flameA), normalizeForMerge(flameB)]) ?? new THREE.PlaneGeometry(0.46, 0.46);
-  const flameMat = new THREE.MeshBasicMaterial({
-    map: textures.candleGlowSprite,
-    color: new THREE.Color('#ffc46e'),
-    transparent: true,
-    opacity: 0.86,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
-  });
-  flameMat.onBeforeCompile = (shader) => {
-    shader.uniforms.uTime = candleUniforms.uTime;
-    shader.uniforms.uNight = candleUniforms.uNight;
-    shader.vertexShader =
-      `uniform float uTime;\nuniform float uNight;\n` +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-         #ifdef USE_INSTANCING
-           vec3 cOrigin = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
-           float cPhase = cOrigin.x * 1.13 + cOrigin.z * 0.91;
-           float flicker = (0.88 + sin(uTime * 9.0 + cPhase * 3.1) * 0.15) * (0.76 + uNight * 0.56);
-           transformed *= flicker;
-           transformed.y += sin(uTime * 1.05 + cPhase) * 0.17;
-           transformed.x += cos(uTime * 0.62 + cPhase) * 0.045;
-         #endif`,
-      );
-  };
+  // True camera-facing billboard warm amber corona around every candle flame
+  const flameGeo = new THREE.PlaneGeometry(0.72, 0.86);
+  const flameMat = createBillboardCoronaMaterial(candleUniforms, 1.05, 0.17, 0.048, 0.032, 0.48, 0.34);
   const flamesMesh = new THREE.InstancedMesh(flameGeo, flameMat, CANDLE_COUNT);
   flamesMesh.frustumCulled = false;
-  flamesMesh.renderOrder = 11;
+  flamesMesh.renderOrder = 12;
 
   for (let i = 0; i < CANDLE_COUNT; i++) {
-    const ring = i % 2;
-    const a = (i / CANDLE_COUNT) * Math.PI * 2 + ring * 0.42 + (i % 5) * 0.14;
-    const r = ring === 0 ? 4.35 + (i % 4) * 0.82 : 6.75 + (i % 4) * 0.72;
-    const y = 3.05 + ((i * 7) % 11) * 0.44;
+    const ring = i % 3;
+    const a = (i / CANDLE_COUNT) * Math.PI * 2 + ring * 0.48 + (i % 5) * 0.13;
+    const r = ring === 0 ? 7.6 + (i % 4) * 1.05 : ring === 1 ? 11.4 + (i % 4) * 1.05 : 15.1 + (i % 3) * 0.95;
+    let y =
+      ring === 0
+        ? 6.15 + ((i * 7) % 11) * 0.56
+        : ring === 1
+          ? 5.35 + ((i * 7) % 10) * 0.5
+          : 4.55 + ((i * 5) % 8) * 0.48;
     const cx = Math.cos(a) * r;
     const cz = Math.sin(a) * r;
-    const scale = 0.78 + (i % 4) * 0.16;
+    // Keep candles clear above the Grand Yule tree (-9.8, -15.6) & Companion Spruce (9.8, -16.8)
+    if (Math.hypot(cx - -9.8, cz - -15.6) < 4.2 && y < 8.4) {
+      y += 3.2;
+    }
+    if (Math.hypot(cx - 9.8, cz - -16.8) < 3.4 && y < 7.4) {
+      y += 2.6;
+    }
+    const scale = 1.02 + (i % 4) * 0.2;
 
     dummy.position.set(cx, y, cz);
     dummy.rotation.set(0, 0, 0);
@@ -1221,213 +1947,688 @@ export function buildWardianVessel(
   flameCoreMesh.instanceMatrix.needsUpdate = true;
   flamesMesh.instanceMatrix.needsUpdate = true;
 
-  // 7. Rich Master Botanist Workbench Props (Left & Right of 3.25-Radius Case)
-  // 7A-pre. Forest-Green Bridle Leather Botanist Blotter Mat under Left Workstation
-  const blotterGeo = new THREE.BoxGeometry(2.75, 0.014, 2.45);
-  blotterGeo.rotateY(0.08);
+  // 6B. 16 Enchanted Floating Hogwarts Brass-and-Glass Lamps (10 inside 2x conservatory + 6 along outer avenue & tarn spur)
+  const floatingLampSpecs: [number, number, number, number][] = [
+    [-11.2, 4.4, -2.5, 1.42],
+    [11.3, 4.6, -2.1, 1.4],
+    [-12.2, 6.8, 6.2, 1.32],
+    [12.0, 6.6, 6.5, 1.34],
+    [-4.8, 8.2, -13.5, 1.3],
+    [4.9, 8.0, -13.2, 1.3],
+    [10.8, 4.2, -11.4, 1.44],
+    [0.0, 10.6, 12.2, 1.36],
+    [-14.6, 5.2, -6.2, 1.35],
+    [14.6, 5.4, 2.8, 1.35],
+    [-4.8, 0.85, -26.2, 1.48],
+    [4.9, 1.15, -27.5, 1.46],
+    [-1.4, 1.75, -36.5, 1.44],
+    [1.8, 1.65, -49.5, 1.45],
+    [14.5, 1.25, -39.5, 1.45],
+    [28.5, 1.1, -28.0, 1.48],
+  ];
+  const FLOATING_LAMP_COUNT = floatingLampSpecs.length;
+
+  const flBrassParts: THREE.BufferGeometry[] = [];
+  flBrassParts.push(normalizeForMerge(new THREE.CylinderGeometry(0.16, 0.11, 0.06, 6).translate(0, -0.18, 0)));
+  flBrassParts.push(normalizeForMerge(new THREE.ConeGeometry(0.055, 0.13, 6).rotateX(Math.PI).translate(0, -0.265, 0)));
+  flBrassParts.push(normalizeForMerge(new THREE.ConeGeometry(0.26, 0.155, 6).translate(0, 0.255, 0)));
+  flBrassParts.push(normalizeForMerge(new THREE.ConeGeometry(0.125, 0.105, 6).translate(0, 0.355, 0)));
+  flBrassParts.push(normalizeForMerge(new THREE.TorusGeometry(0.055, 0.014, 5, 10).translate(0, 0.445, 0)));
+  const flBrassGeo = safeMerge(flBrassParts) ?? new THREE.ConeGeometry(0.2, 0.3, 6);
+
+  const flIronParts: THREE.BufferGeometry[] = [];
+  flIronParts.push(
+    normalizeForMerge(
+      new THREE.TorusGeometry(0.135, 0.014, 5, 6).rotateX(Math.PI / 2).rotateY(Math.PI / 6).translate(0, -0.15, 0),
+    ),
+  );
+  flIronParts.push(
+    normalizeForMerge(
+      new THREE.TorusGeometry(0.186, 0.016, 5, 6).rotateX(Math.PI / 2).rotateY(Math.PI / 6).translate(0, 0.18, 0),
+    ),
+  );
+  for (let r = 0; r < 6; r++) {
+    const ra = (r / 6) * Math.PI * 2 + Math.PI / 6;
+    const rib = new THREE.LineCurve3(
+      new THREE.Vector3(Math.cos(ra) * 0.132, -0.152, Math.sin(ra) * 0.132),
+      new THREE.Vector3(Math.cos(ra) * 0.186, 0.185, Math.sin(ra) * 0.186),
+    );
+    flIronParts.push(normalizeForMerge(new THREE.TubeGeometry(rib, 1, 0.013, 5, false)));
+  }
+  const flIronGeo = safeMerge(flIronParts) ?? new THREE.BoxGeometry(0.2, 0.3, 0.2);
+
+  const flGlassGeo = new THREE.CylinderGeometry(0.175, 0.122, 0.33, 6);
+  flGlassGeo.translate(0, 0.015, 0);
+
+  const applyLampMotionOnBeforeCompile = <T extends THREE.Material>(mat: T, cacheKey: string): T => {
+    mat.customProgramCacheKey = () => cacheKey;
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = lampUniforms.uTime;
+      shader.vertexShader =
+        `uniform float uTime;\n` +
+        shader.vertexShader.replace(
+          '#include <project_vertex>',
+          `vec4 mvPosition = vec4( transformed, 1.0 );
+           #ifdef USE_INSTANCING
+             mvPosition = instanceMatrix * mvPosition;
+             vec3 lOrig = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
+             float lPh = lOrig.x * 1.13 + lOrig.z * 0.91;
+             mvPosition.y += sin(uTime * 0.88 + lPh) * 0.22;
+             mvPosition.x += cos(uTime * 0.62 + lPh) * 0.055;
+             mvPosition.z += sin(uTime * 0.53 + lPh * 1.37) * 0.04;
+           #endif
+           mvPosition = modelViewMatrix * mvPosition;
+           gl_Position = projectionMatrix * mvPosition;`,
+        );
+    };
+    return mat;
+  };
+
+  const floatingLampBrassMat = applyLampMotionOnBeforeCompile(brassMat.clone(), 'floating_lamp_brass');
+  const floatingLampIronMat = applyLampMotionOnBeforeCompile(ironMat.clone(), 'floating_lamp_iron');
+  const floatingLampGlassMat = applyLampMotionOnBeforeCompile(lanternGlassMat.clone(), 'floating_lamp_glass');
+
+  const floatingLampBrassMesh = new THREE.InstancedMesh(flBrassGeo, floatingLampBrassMat, FLOATING_LAMP_COUNT);
+  const floatingLampIronMesh = new THREE.InstancedMesh(flIronGeo, floatingLampIronMat, FLOATING_LAMP_COUNT);
+  const floatingLampGlassMesh = new THREE.InstancedMesh(flGlassGeo, floatingLampGlassMat, FLOATING_LAMP_COUNT);
+  floatingLampGlassMesh.renderOrder = 8;
+
+  const flFlameMat = createConvectionFlameMaterial(lampUniforms, 0.88, 0.22, 0.055, 0.04, 1.35);
+  const floatingLampFlamesMesh = new THREE.InstancedMesh(flameCoreGeo, flFlameMat, FLOATING_LAMP_COUNT);
+  floatingLampFlamesMesh.renderOrder = 11;
+
+  const flHaloGeo = new THREE.PlaneGeometry(1.45, 1.55);
+  const flHaloMat = createBillboardCoronaMaterial(lampUniforms, 0.88, 0.22, 0.055, 0.04, 0.52, 0.42);
+  const floatingLampHalosMesh = new THREE.InstancedMesh(flHaloGeo, flHaloMat, FLOATING_LAMP_COUNT);
+  floatingLampHalosMesh.renderOrder = 12;
+
+  [
+    floatingLampBrassMesh,
+    floatingLampIronMesh,
+    floatingLampGlassMesh,
+    floatingLampFlamesMesh,
+    floatingLampHalosMesh,
+  ].forEach((m) => {
+    m.frustumCulled = false;
+  });
+
+  floatingLampSpecs.forEach(([lx, ly, lz, sc], idx) => {
+    dummy.position.set(lx, ly, lz);
+    dummy.rotation.set(0, idx * 0.55, 0);
+    dummy.scale.setScalar(sc);
+    dummy.updateMatrix();
+    floatingLampBrassMesh.setMatrixAt(idx, dummy.matrix);
+    floatingLampIronMesh.setMatrixAt(idx, dummy.matrix);
+    floatingLampGlassMesh.setMatrixAt(idx, dummy.matrix);
+
+    dummy.position.set(lx, ly - 0.1 * sc, lz);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.setScalar(sc * 1.48);
+    dummy.updateMatrix();
+    floatingLampFlamesMesh.setMatrixAt(idx, dummy.matrix);
+
+    dummy.position.set(lx, ly + 0.02 * sc, lz);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.setScalar(sc);
+    dummy.updateMatrix();
+    floatingLampHalosMesh.setMatrixAt(idx, dummy.matrix);
+  });
+  floatingLampBrassMesh.instanceMatrix.needsUpdate = true;
+  floatingLampIronMesh.instanceMatrix.needsUpdate = true;
+  floatingLampGlassMesh.instanceMatrix.needsUpdate = true;
+  floatingLampFlamesMesh.instanceMatrix.needsUpdate = true;
+  floatingLampHalosMesh.instanceMatrix.needsUpdate = true;
+
+  // 6C. Rising Golden Candle & Lamp Canopy Embers (Single GPU Draw Call, 160 particles)
+  const EMBER_COUNT = 160;
+  const emberPos = new Float32Array(EMBER_COUNT * 3);
+  const emberSeed = new Float32Array(EMBER_COUNT * 3);
+  for (let i = 0; i < EMBER_COUNT; i++) {
+    const isOuter = i >= 120;
+    if (isOuter) {
+      const lamp = floatingLampSpecs[10 + (i % 6)];
+      const a = i * 2.39996;
+      const rad = 0.35 + (i % 5) * 0.42;
+      emberPos[i * 3] = lamp[0] + Math.cos(a) * rad;
+      emberPos[i * 3 + 1] = lamp[1] - 0.3 + ((i * 3) % 7) * 0.2;
+      emberPos[i * 3 + 2] = lamp[2] + Math.sin(a) * rad;
+    } else {
+      const a = i * 2.39996;
+      const rad = 7.4 + ((i * 19) % 58) * 0.19;
+      emberPos[i * 3] = Math.cos(a) * rad;
+      emberPos[i * 3 + 1] = 3.2 + ((i * 13) % 45) * 0.2;
+      emberPos[i * 3 + 2] = Math.sin(a) * rad;
+    }
+    emberSeed[i * 3] = (i * 0.6180339) % 1;
+    emberSeed[i * 3 + 1] = ((i * 37) % 100) / 100;
+    emberSeed[i * 3 + 2] = ((i * 73) % 100) / 100;
+  }
+  const emberGeo = new THREE.BufferGeometry();
+  emberGeo.setAttribute('position', new THREE.BufferAttribute(emberPos, 3));
+  emberGeo.setAttribute('aSeed', new THREE.BufferAttribute(emberSeed, 3));
+  const emberUniforms = {
+    uTime: { value: 0 },
+    uNight: { value: 0.35 },
+    uPixelRatio: { value: isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.75) },
+  };
+  const emberMat = new THREE.ShaderMaterial({
+    uniforms: emberUniforms,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    vertexShader: `
+      attribute vec3 aSeed;
+      uniform float uTime;
+      uniform float uNight;
+      uniform float uPixelRatio;
+      varying float vLifeAlpha;
+      void main() {
+        float life = fract(aSeed.x + uTime * (0.042 + aSeed.y * 0.032));
+        vec3 p = position;
+        p.y += life * 2.35;
+        p.x += sin(uTime * 1.15 + aSeed.z * 6.2831 + life * 4.2) * (0.14 + aSeed.y * 0.16);
+        p.z += cos(uTime * 0.96 + aSeed.x * 6.2831 + life * 3.8) * (0.14 + aSeed.y * 0.16);
+        float fade = sin(life * 3.14159265);
+        float twinkle = 0.68 + 0.32 * sin(uTime * 5.8 + aSeed.z * 18.0);
+        vLifeAlpha = fade * twinkle * (0.42 + uNight * 0.56);
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_PointSize = clamp((1.65 + aSeed.y * 1.65) * uPixelRatio * (190.0 / max(-mv.z, 1.0)) * fade, 1.5, 11.0);
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      varying float vLifeAlpha;
+      void main() {
+        float d = length(gl_PointCoord - 0.5) * 2.0;
+        if (d > 1.0) discard;
+        float glow = exp(-d * d * 4.5) * (1.0 - smoothstep(0.65, 1.0, d));
+        float a = glow * vLifeAlpha;
+        if (a < 0.01) discard;
+        vec3 col = mix(vec3(1.0, 0.58, 0.14), vec3(1.0, 0.94, 0.72), glow);
+        gl_FragColor = vec4(col * a * 1.35, a);
+      }
+    `,
+  });
+  const candleEmbersMesh = new THREE.Points(emberGeo, emberMat);
+  candleEmbersMesh.name = 'CandleEmbers';
+  candleEmbersMesh.frustumCulled = false;
+  candleEmbersMesh.renderOrder = 12;
+
+  // 7. Rich Master Botanist Workbench Props (10x Sculpted Multi-Part Instruments & Curiosities)
+  const benchBrassGeos: THREE.BufferGeometry[] = [];
+  const benchSteelMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#c2c7ca'),
+    roughnessMap: textures.metalRoughness,
+    normalMap: textures.metalNormal,
+    normalScale: new THREE.Vector2(0.25, 0.25),
+    roughness: 0.45,
+    metalness: 0.92,
+    envMapIntensity: 1.5,
+  });
+
+  // 7A-pre. Forest-Green Bridle Leather Botanist Blotter Mat with Brass Corner Caps at (-10.65, 0.007, -0.45)
+  const blotterX = -10.65;
+  const blotterZ = -0.45;
+  const blotterRot = 0.08;
+  const blotterW = 3.1;
+  const blotterD = 2.75;
+  const blotterGeo = new THREE.BoxGeometry(blotterW, 0.014, blotterD);
+  blotterGeo.rotateY(blotterRot);
   const blotterMat = new THREE.MeshStandardMaterial({
     map: textures.blotterAlbedo,
     normalMap: textures.blotterNormal,
-    normalScale: new THREE.Vector2(0.5, 0.5),
-    roughness: 0.88,
+    normalScale: new THREE.Vector2(0.6, 0.6),
+    roughness: 0.86,
     metalness: 0.02,
-    envMapIntensity: 0.15,
+    envMapIntensity: 0.16,
   });
   const blotterMesh = new THREE.Mesh(blotterGeo, blotterMat);
-  blotterMesh.position.set(-4.65, 0.007, -0.35);
+  blotterMesh.position.set(blotterX, 0.007, blotterZ);
   blotterMesh.receiveShadow = true;
   root.add(blotterMesh);
 
-  // 7A-lamp. Articulated Brass & Emerald Cased-Glass Banker's Herbology Lamp at (-5.55, 0, -2.02)
-  const lampPos = new THREE.Vector3(-5.55, 0, -2.02);
-  attachPropShadow(root, textures, lampPos.x, lampPos.z, 0.42, 0.45);
-  const benchBrassGeos: THREE.BufferGeometry[] = [];
+  const cosB = Math.cos(blotterRot);
+  const sinB = Math.sin(blotterRot);
+  [
+    [-1, -1],
+    [1, -1],
+    [-1, 1],
+    [1, 1],
+  ].forEach(([sx, sz]) => {
+    const cap = new THREE.BoxGeometry(0.16, 0.018, 0.16);
+    cap.rotateY(blotterRot);
+    const lx = sx * (blotterW * 0.5 - 0.072);
+    const lz = sz * (blotterD * 0.5 - 0.072);
+    cap.translate(blotterX + lx * cosB + lz * sinB, 0.009, blotterZ - lx * sinB + lz * cosB);
+    benchBrassGeos.push(normalizeForMerge(cap));
+  });
+
+  // 7A-lamp. Articulated Brass & Emerald Cased-Glass Banker's Herbology Lamp at (-11.85, 0, -1.95)
+  const lampPos = new THREE.Vector3(-11.85, 0, -1.95);
+  attachPropShadow(root, textures, lampPos.x, lampPos.z, 0.45, 0.48);
 
   const lampBasePts = [
     new THREE.Vector2(0.0, 0.0),
-    new THREE.Vector2(0.24, 0.0),
-    new THREE.Vector2(0.22, 0.045),
-    new THREE.Vector2(0.14, 0.09),
-    new THREE.Vector2(0.06, 0.14),
-    new THREE.Vector2(0.0, 0.15),
+    new THREE.Vector2(0.25, 0.0),
+    new THREE.Vector2(0.245, 0.026),
+    new THREE.Vector2(0.215, 0.048),
+    new THREE.Vector2(0.19, 0.068),
+    new THREE.Vector2(0.125, 0.092),
+    new THREE.Vector2(0.078, 0.125),
+    new THREE.Vector2(0.054, 0.165),
+    new THREE.Vector2(0.064, 0.185),
+    new THREE.Vector2(0.0, 0.195),
   ];
-  const lampBaseGeo = new THREE.LatheGeometry(lampBasePts, 18);
+  const lampBaseGeo = new THREE.LatheGeometry(lampBasePts, 24);
   lampBaseGeo.translate(lampPos.x, 0, lampPos.z);
   benchBrassGeos.push(normalizeForMerge(lampBaseGeo));
 
-  const lampNeckCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(lampPos.x, 0.14, lampPos.z),
-    new THREE.Vector3(lampPos.x - 0.06, 0.62, lampPos.z - 0.05),
-    new THREE.Vector3(lampPos.x + 0.16, 0.92, lampPos.z + 0.14),
-    new THREE.Vector3(lampPos.x + 0.34, 0.84, lampPos.z + 0.28),
-  ]);
-  benchBrassGeos.push(normalizeForMerge(new THREE.TubeGeometry(lampNeckCurve, 14, 0.022, 7, false)));
+  // Rotary toggle switch pin on lamp plinth
+  const lampSwitch = new THREE.CylinderGeometry(0.014, 0.014, 0.045, 8);
+  lampSwitch.rotateZ(0.45);
+  lampSwitch.translate(lampPos.x + 0.14, 0.088, lampPos.z + 0.09);
+  benchBrassGeos.push(normalizeForMerge(lampSwitch));
 
-  const shadeGeo = new THREE.CylinderGeometry(0.18, 0.24, 0.42, 12, 1, false, 0, Math.PI * 1.15);
+  const lampNeckCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(lampPos.x, 0.18, lampPos.z),
+    new THREE.Vector3(lampPos.x - 0.07, 0.52, lampPos.z - 0.05),
+    new THREE.Vector3(lampPos.x + 0.04, 0.84, lampPos.z + 0.04),
+    new THREE.Vector3(lampPos.x + 0.24, 0.94, lampPos.z + 0.19),
+    new THREE.Vector3(lampPos.x + 0.36, 0.86, lampPos.z + 0.29),
+  ]);
+  benchBrassGeos.push(normalizeForMerge(new THREE.TubeGeometry(lampNeckCurve, 18, 0.02, 8, false)));
+
+  // Knuckle hinge collar & shade yoke bracket
+  const knuckle = new THREE.CylinderGeometry(0.036, 0.036, 0.052, 12);
+  knuckle.rotateX(Math.PI / 2);
+  knuckle.rotateY(0.68);
+  knuckle.translate(lampPos.x + 0.24, 0.94, lampPos.z + 0.19);
+  benchBrassGeos.push(normalizeForMerge(knuckle));
+
+  const shadeCenter = new THREE.Vector3(lampPos.x + 0.36, 0.83, lampPos.z + 0.3);
+  const shadeYaw = 0.68;
+  const shadeGeo = new THREE.CylinderGeometry(0.185, 0.235, 0.44, 16, 1, true, 0, Math.PI * 1.15);
   shadeGeo.rotateZ(Math.PI / 2);
-  shadeGeo.rotateY(0.68);
-  shadeGeo.translate(lampPos.x + 0.36, 0.82, lampPos.z + 0.3);
+  shadeGeo.rotateY(shadeYaw);
+  shadeGeo.translate(shadeCenter.x, shadeCenter.y, shadeCenter.z);
   const emeraldShadeMat = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color('#195a3d'),
-    emissive: new THREE.Color('#1b6d41'),
-    emissiveIntensity: 0.42,
-    roughness: 0.14,
+    color: new THREE.Color('#185e3e'),
+    emissive: new THREE.Color('#18683c'),
+    emissiveIntensity: 0.44,
+    roughness: 0.1,
     clearcoat: 1.0,
-    side: THREE.DoubleSide,
-    envMapIntensity: 1.1,
+    clearcoatRoughness: 0.04,
+    side: THREE.FrontSide,
+    envMapIntensity: 1.4,
   });
   const shadeMesh = new THREE.Mesh(shadeGeo, emeraldShadeMat);
   shadeMesh.castShadow = true;
   root.add(shadeMesh);
 
-  const bulbGeo = new THREE.SphereGeometry(0.07, 10, 8);
-  bulbGeo.translate(lampPos.x + 0.36, 0.78, lampPos.z + 0.3);
+  // Inner milk-glass white reflective shade lining
+  const innerShadeGeo = new THREE.CylinderGeometry(0.178, 0.228, 0.436, 16, 1, true, 0, Math.PI * 1.15);
+  innerShadeGeo.rotateZ(Math.PI / 2);
+  innerShadeGeo.rotateY(shadeYaw);
+  innerShadeGeo.translate(shadeCenter.x, shadeCenter.y, shadeCenter.z);
+  const milkGlassMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#f7f0dc'),
+    emissive: new THREE.Color('#ffcf86'),
+    emissiveIntensity: 0.68,
+    roughness: 0.28,
+    side: THREE.BackSide,
+  });
+  root.add(new THREE.Mesh(innerShadeGeo, milkGlassMat));
+
+  // Brass end-cap plates + finials gripping the cased-glass shade
+  [-0.225, 0.225].forEach((endOff) => {
+    const cap = new THREE.CylinderGeometry(0.032, 0.032, 0.025, 10);
+    cap.rotateZ(Math.PI / 2);
+    cap.rotateY(shadeYaw);
+    cap.translate(
+      shadeCenter.x + Math.cos(shadeYaw) * endOff,
+      shadeCenter.y + 0.02,
+      shadeCenter.z - Math.sin(shadeYaw) * endOff,
+    );
+    benchBrassGeos.push(normalizeForMerge(cap));
+  });
+
+  // Frosted teardrop Edison bulb + brass pull-chain & acorn tassel
+  const bulbPts = [
+    new THREE.Vector2(0.0, 0.0),
+    new THREE.Vector2(0.028, 0.01),
+    new THREE.Vector2(0.058, 0.045),
+    new THREE.Vector2(0.046, 0.095),
+    new THREE.Vector2(0.022, 0.128),
+    new THREE.Vector2(0.0, 0.132),
+  ];
+  const bulbGeo = new THREE.LatheGeometry(bulbPts, 12);
+  bulbGeo.rotateX(Math.PI);
+  bulbGeo.translate(shadeCenter.x, shadeCenter.y + 0.03, shadeCenter.z);
   const lampBulbMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#ffe5aa'),
-    emissive: new THREE.Color('#ffb854'),
-    emissiveIntensity: 2.2,
-    roughness: 0.2,
+    color: new THREE.Color('#fff0c6'),
+    emissive: new THREE.Color('#ffbe5e'),
+    emissiveIntensity: 2.35,
+    roughness: 0.18,
   });
   root.add(new THREE.Mesh(bulbGeo, lampBulbMat));
 
-  const deskLampLight = new THREE.PointLight('#ffbe6b', 0.85, 4.4, 1.8);
+  const pullChain = new THREE.CylinderGeometry(0.004, 0.004, 0.24, 5);
+  pullChain.translate(shadeCenter.x - 0.08, shadeCenter.y - 0.14, shadeCenter.z - 0.04);
+  benchBrassGeos.push(normalizeForMerge(pullChain));
+  const acornFinial = new THREE.SphereGeometry(0.016, 8, 6);
+  acornFinial.scale(0.85, 1.35, 0.85);
+  acornFinial.translate(shadeCenter.x - 0.08, shadeCenter.y - 0.265, shadeCenter.z - 0.04);
+  benchBrassGeos.push(normalizeForMerge(acornFinial));
+
+  const deskLampLight = new THREE.PointLight('#ffbe6b', 0.85, 7.5, 1.6);
   deskLampLight.position.set(lampPos.x + 0.42, 0.68, lampPos.z + 0.36);
   root.add(deskLampLight);
 
-  // 7A. Emerald-Glass & Aged Brass Plant Mister at (-4.45, 0, 1.35)
-  const misterPos = new THREE.Vector3(-4.45, 0, 1.35);
+  // 7A. Ribbed Emerald-Glass & Aged Brass Plant Mister with Internal Water & Trigger at (-10.1, 0, 1.85)
+  const misterPos = new THREE.Vector3(-10.1, 0, 1.85);
   attachPropShadow(root, textures, misterPos.x, misterPos.z, 0.45, 0.46);
   const bottlePts = [
-    new THREE.Vector2(0.0, 0.0),
-    new THREE.Vector2(0.16, 0.0),
-    new THREE.Vector2(0.22, 0.05),
-    new THREE.Vector2(0.23, 0.23),
-    new THREE.Vector2(0.18, 0.4),
-    new THREE.Vector2(0.08, 0.48),
-    new THREE.Vector2(0.08, 0.54),
+    new THREE.Vector2(0.0, 0.012),
+    new THREE.Vector2(0.165, 0.012),
+    new THREE.Vector2(0.228, 0.065),
+    new THREE.Vector2(0.238, 0.15),
+    new THREE.Vector2(0.222, 0.21),
+    new THREE.Vector2(0.232, 0.27),
+    new THREE.Vector2(0.185, 0.41),
+    new THREE.Vector2(0.085, 0.48),
+    new THREE.Vector2(0.085, 0.54),
   ];
-  const bottleGeo = new THREE.LatheGeometry(bottlePts, 18);
+  const bottleGeo = new THREE.LatheGeometry(bottlePts, 24);
   bottleGeo.translate(misterPos.x, 0, misterPos.z);
   const bottleMat = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color('#214d3b'),
-    roughness: 0.07,
+    color: new THREE.Color('#20543f'),
+    roughness: 0.06,
     metalness: 0.04,
     transparent: true,
-    opacity: 0.82,
+    opacity: 0.8,
+    ior: 1.52,
     clearcoat: 1.0,
-    envMapIntensity: 2.0,
+    clearcoatRoughness: 0.02,
+    envMapIntensity: 2.2,
   });
   const bottleMesh = new THREE.Mesh(bottleGeo, bottleMat);
   bottleMesh.castShadow = true;
   root.add(bottleMesh);
 
+  // Brass base foot ring + internal clear mist-water volume
+  const misterFootRing = new THREE.TorusGeometry(0.168, 0.012, 8, 22);
+  misterFootRing.rotateX(Math.PI / 2);
+  misterFootRing.translate(misterPos.x, 0.012, misterPos.z);
+  benchBrassGeos.push(normalizeForMerge(misterFootRing));
+
+  const misterWaterGeo = new THREE.CylinderGeometry(0.185, 0.205, 0.24, 18);
+  misterWaterGeo.translate(misterPos.x, 0.15, misterPos.z);
+  const misterWaterMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color('#478f78'),
+    roughness: 0.08,
+    transparent: true,
+    opacity: 0.55,
+    envMapIntensity: 1.4,
+  });
+  root.add(new THREE.Mesh(misterWaterGeo, misterWaterMat));
+
   const pumpPts = [
-    new THREE.Vector2(0.0, 0.53),
-    new THREE.Vector2(0.095, 0.53),
-    new THREE.Vector2(0.095, 0.6),
-    new THREE.Vector2(0.055, 0.64),
-    new THREE.Vector2(0.06, 0.72),
-    new THREE.Vector2(0.0, 0.73),
+    new THREE.Vector2(0.0, 0.525),
+    new THREE.Vector2(0.098, 0.525),
+    new THREE.Vector2(0.098, 0.58),
+    new THREE.Vector2(0.105, 0.595),
+    new THREE.Vector2(0.088, 0.615),
+    new THREE.Vector2(0.056, 0.64),
+    new THREE.Vector2(0.058, 0.715),
+    new THREE.Vector2(0.072, 0.728),
+    new THREE.Vector2(0.0, 0.735),
   ];
-  const pumpGeo = new THREE.LatheGeometry(pumpPts, 14);
+  const pumpGeo = new THREE.LatheGeometry(pumpPts, 18);
   pumpGeo.translate(misterPos.x, 0, misterPos.z);
   benchBrassGeos.push(normalizeForMerge(pumpGeo));
-  const nozzleGeo = new THREE.TubeGeometry(
-    new THREE.CatmullRomCurve3([
-      new THREE.Vector3(misterPos.x, 0.67, misterPos.z),
-      new THREE.Vector3(misterPos.x + 0.15, 0.69, misterPos.z - 0.05),
-      new THREE.Vector3(misterPos.x + 0.23, 0.66, misterPos.z - 0.08),
-    ]),
-    8,
-    0.016,
-    6,
-    false,
-  );
-  benchBrassGeos.push(normalizeForMerge(nozzleGeo));
 
-  // 7B. Stack of 3 Leather Herbology Grimoires + Open Botanical Field Journal
-  attachPropShadow(root, textures, -5.05, -0.78, 0.72, 0.45);
+  const nozzleCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(misterPos.x, 0.665, misterPos.z),
+    new THREE.Vector3(misterPos.x + 0.14, 0.695, misterPos.z - 0.045),
+    new THREE.Vector3(misterPos.x + 0.24, 0.655, misterPos.z - 0.08),
+  ]);
+  benchBrassGeos.push(normalizeForMerge(new THREE.TubeGeometry(nozzleCurve, 12, 0.015, 8, false)));
+
+  const misterTip = new THREE.ConeGeometry(0.022, 0.036, 10);
+  misterTip.rotateZ(-Math.PI * 0.55);
+  misterTip.rotateY(0.32);
+  misterTip.translate(misterPos.x + 0.245, 0.653, misterPos.z - 0.082);
+  benchBrassGeos.push(normalizeForMerge(misterTip));
+
+  const triggerCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(misterPos.x - 0.04, 0.65, misterPos.z + 0.02),
+    new THREE.Vector3(misterPos.x - 0.14, 0.64, misterPos.z + 0.055),
+    new THREE.Vector3(misterPos.x - 0.17, 0.54, misterPos.z + 0.065),
+  ]);
+  benchBrassGeos.push(normalizeForMerge(new THREE.TubeGeometry(triggerCurve, 10, 0.011, 6, false)));
+
+  // 7B. Stack of 3 Raised-Hub Leather Grimoires + Curved Open Botanical Field Journal + Octagonal Inkwell
+  const stackX = -11.25;
+  const stackZ = -1.05;
+  attachPropShadow(root, textures, stackX, stackZ, 0.74, 0.48);
   const pageMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#cfc09e'),
-    roughness: 0.9,
-    envMapIntensity: 0.2,
+    color: new THREE.Color('#d8c89e'),
+    roughness: 0.88,
+    envMapIntensity: 0.22,
   });
   const bookSpecs = [
-    { y: 0.06, w: 0.82, h: 0.1, d: 0.62, rot: 0.18, col: '#4a201d' },
-    { y: 0.155, w: 0.74, h: 0.09, d: 0.56, rot: 0.34, col: '#1f3b28' },
-    { y: 0.24, w: 0.66, h: 0.08, d: 0.5, rot: 0.05, col: '#283148' },
+    { y: 0.014, w: 0.84, h: 0.098, d: 0.64, rot: 0.18, col: '#4e1f1c' },
+    { y: 0.112, w: 0.76, h: 0.09, d: 0.58, rot: 0.34, col: '#1c3e29' },
+    { y: 0.202, w: 0.68, h: 0.082, d: 0.52, rot: 0.05, col: '#26324d' },
   ];
   const pageGeos: THREE.BufferGeometry[] = [];
   bookSpecs.forEach((b) => {
-    const coverGeo = new THREE.BoxGeometry(b.w, b.h, b.d);
-    coverGeo.rotateY(b.rot);
-    coverGeo.translate(-5.05, b.y, -0.78);
+    const cy = b.y + b.h * 0.5;
     const coverMat = new THREE.MeshStandardMaterial({
       color: new THREE.Color(b.col),
-      roughness: 0.82,
-      envMapIntensity: 0.25,
+      normalMap: textures.blotterNormal,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughness: 0.78,
+      envMapIntensity: 0.28,
     });
-    const m = new THREE.Mesh(coverGeo, coverMat);
-    m.castShadow = true;
-    m.receiveShadow = true;
-    root.add(m);
+    const coverParts: THREE.BufferGeometry[] = [];
+    // Bottom & top overhanging leather boards + rounded spine
+    const botBoard = new THREE.BoxGeometry(b.w, 0.014, b.d);
+    botBoard.translate(0, -b.h * 0.5 + 0.007, 0);
+    coverParts.push(normalizeForMerge(botBoard));
+    const topBoard = new THREE.BoxGeometry(b.w, 0.014, b.d);
+    topBoard.translate(0, b.h * 0.5 - 0.007, 0);
+    coverParts.push(normalizeForMerge(topBoard));
+    const spine = new THREE.CylinderGeometry(b.h * 0.5, b.h * 0.5, b.d, 10, 1, false, Math.PI, Math.PI);
+    spine.rotateX(Math.PI / 2);
+    spine.translate(-b.w * 0.5 + 0.015, 0, 0);
+    coverParts.push(normalizeForMerge(spine));
 
-    const pages = new THREE.BoxGeometry(b.w * 0.94, b.h * 0.72, b.d * 0.94);
+    // 4 raised leather spine ribs
+    [-0.18, -0.06, 0.06, 0.18].forEach((rz) => {
+      const rib = new THREE.TorusGeometry(b.h * 0.52, 0.008, 6, 10, Math.PI);
+      rib.rotateY(-Math.PI / 2);
+      rib.translate(-b.w * 0.5 + 0.015, 0, rz * (b.d / 0.6));
+      coverParts.push(normalizeForMerge(rib));
+    });
+
+    const mergedBookCover = safeMerge(coverParts);
+    if (mergedBookCover) {
+      mergedBookCover.rotateY(b.rot);
+      mergedBookCover.translate(stackX, cy, stackZ);
+      const bm = new THREE.Mesh(mergedBookCover, coverMat);
+      bm.castShadow = true;
+      bm.receiveShadow = true;
+      root.add(bm);
+    }
+
+    // Recessed gilded page block
+    const pages = new THREE.BoxGeometry(b.w * 0.93, b.h * 0.74, b.d * 0.93);
+    pages.translate(0.015, 0, 0);
     pages.rotateY(b.rot);
-    pages.translate(-5.02, b.y, -0.76);
+    pages.translate(stackX, cy, stackZ);
     pageGeos.push(normalizeForMerge(pages));
+
+    // Brass corner bosses on the top board
+    [-1, 1].forEach((cz) => {
+      const boss = new THREE.BoxGeometry(0.065, 0.018, 0.065);
+      boss.translate(b.w * 0.5 - 0.032, b.h * 0.5 - 0.007, cz * (b.d * 0.5 - 0.032));
+      boss.rotateY(b.rot);
+      boss.translate(stackX, cy, stackZ);
+      benchBrassGeos.push(normalizeForMerge(boss));
+    });
   });
   const mergedPages = safeMerge(pageGeos);
   if (mergedPages) root.add(new THREE.Mesh(mergedPages, pageMat));
 
-  // Open Botanical Field Journal + Inkwell & Brass Dip Pen at (-4.38, 0.015, -1.25)
-  const jPos = new THREE.Vector3(-4.38, 0.016, -1.25);
-  const jCover = new THREE.BoxGeometry(0.86, 0.02, 0.56);
-  jCover.rotateY(-0.28);
+  // Brass fore-edge clasp on top grimoire + draped silk ribbon bookmark
+  const bookClasp = new THREE.BoxGeometry(0.025, 0.068, 0.06);
+  bookClasp.rotateY(0.05);
+  bookClasp.translate(stackX + 0.34, 0.243, stackZ);
+  benchBrassGeos.push(normalizeForMerge(bookClasp));
+
+  const ribbonCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(stackX + 0.17, 0.25, stackZ),
+    new THREE.Vector3(stackX + 0.33, 0.245, stackZ + 0.16),
+    new THREE.Vector3(stackX + 0.37, 0.12, stackZ + 0.26),
+    new THREE.Vector3(stackX + 0.4, 0.022, stackZ + 0.38),
+  ]);
+  const ribbonMesh = new THREE.Mesh(
+    new THREE.TubeGeometry(ribbonCurve, 14, 0.014, 4, false),
+    new THREE.MeshStandardMaterial({ color: '#861920', roughness: 0.82 }),
+  );
+  ribbonMesh.castShadow = true;
+  root.add(ribbonMesh);
+
+  // Open Botanical Field Journal with Sculpted Arched Page Spreads at (-10.3, 0.018, -1.55)
+  const jPos = new THREE.Vector3(-10.3, 0.018, -1.55);
+  const jRot = -0.28;
+  const jCover = new THREE.BoxGeometry(0.88, 0.018, 0.58);
+  jCover.rotateY(jRot);
   jCover.translate(jPos.x, jPos.y, jPos.z);
-  const jCoverMat = new THREE.MeshStandardMaterial({ color: '#332519', roughness: 0.85, envMapIntensity: 0.2 });
+  const jCoverMat = new THREE.MeshStandardMaterial({
+    color: '#342317',
+    normalMap: textures.blotterNormal,
+    roughness: 0.82,
+    envMapIntensity: 0.22,
+  });
   root.add(new THREE.Mesh(jCover, jCoverMat));
 
-  const jSpreadGeo = new THREE.BoxGeometry(0.8, 0.024, 0.5);
-  jSpreadGeo.rotateY(-0.28);
-  jSpreadGeo.translate(jPos.x, jPos.y + 0.016, jPos.z);
+  const jSpreadGeo = new THREE.BoxGeometry(0.82, 0.026, 0.52, 16, 1, 2);
+  const jPosAttr = jSpreadGeo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < jPosAttr.count; i++) {
+    const px = jPosAttr.getX(i);
+    const py = jPosAttr.getY(i);
+    if (py > 0) {
+      const sideX = Math.abs(px) / 0.41;
+      const arch = Math.sin(sideX * Math.PI) * 0.026;
+      const gutterDip = (1 - Math.min(1, sideX * 4.5)) * -0.012;
+      jPosAttr.setY(i, py + arch + gutterDip);
+    }
+  }
+  jSpreadGeo.computeVertexNormals();
+  jSpreadGeo.rotateY(jRot);
+  jSpreadGeo.translate(jPos.x, jPos.y + 0.018, jPos.z);
   const jSpreadMat = new THREE.MeshStandardMaterial({
     map: textures.journalOpenAlbedo,
-    roughness: 0.92,
-    envMapIntensity: 0.16,
+    roughness: 0.9,
+    envMapIntensity: 0.18,
   });
-  root.add(new THREE.Mesh(jSpreadGeo, jSpreadMat));
+  const jSpreadMesh = new THREE.Mesh(jSpreadGeo, jSpreadMat);
+  jSpreadMesh.castShadow = true;
+  jSpreadMesh.receiveShadow = true;
+  root.add(jSpreadMesh);
 
-  const inkWell = new THREE.CylinderGeometry(0.05, 0.065, 0.085, 10);
-  inkWell.translate(-3.82, 0.055, -1.16);
-  root.add(new THREE.Mesh(inkWell, ironMat));
-  const dipPen = new THREE.CylinderGeometry(0.008, 0.004, 0.28, 6);
-  dipPen.rotateZ(0.42);
-  dipPen.rotateY(0.3);
-  dipPen.translate(-3.8, 0.16, -1.15);
-  benchBrassGeos.push(normalizeForMerge(dipPen));
+  // Octagonal Crystal & Brass Inkwell + Engraved Dip Pen at (-9.55, 0.014, -1.45)
+  const inkPos = new THREE.Vector3(-9.55, 0.014, -1.45);
+  const inkBody = new THREE.CylinderGeometry(0.048, 0.068, 0.082, 8);
+  inkBody.translate(inkPos.x, inkPos.y + 0.041, inkPos.z);
+  const inkGlassMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color('#27323f'),
+    roughness: 0.06,
+    metalness: 0.05,
+    transparent: true,
+    opacity: 0.86,
+    clearcoat: 1.0,
+    envMapIntensity: 1.9,
+  });
+  root.add(new THREE.Mesh(inkBody, inkGlassMat));
 
-  // 7C. Botanical Parchment Scroll with Wooden Dowels & Brass Magnifying Loupe at (-4.18, 0.018, 0.28)
-  const scrollGeo = new THREE.PlaneGeometry(0.74, 0.56);
+  const inkCollar = new THREE.CylinderGeometry(0.032, 0.036, 0.024, 10);
+  inkCollar.translate(inkPos.x, inkPos.y + 0.088, inkPos.z);
+  benchBrassGeos.push(normalizeForMerge(inkCollar));
+  const inkFlipLid = new THREE.CylinderGeometry(0.032, 0.032, 0.012, 10);
+  inkFlipLid.rotateZ(1.05);
+  inkFlipLid.translate(inkPos.x - 0.032, inkPos.y + 0.115, inkPos.z);
+  benchBrassGeos.push(normalizeForMerge(inkFlipLid));
+
+  // Turned dark-wood calligraphy dip pen with gold nib resting across brass pen stand
+  const penHandle = new THREE.CylinderGeometry(0.0085, 0.004, 0.25, 8);
+  penHandle.rotateZ(Math.PI / 2 - 0.08);
+  penHandle.rotateY(0.35);
+  penHandle.translate(inkPos.x - 0.16, 0.036, inkPos.z + 0.12);
+  const phMesh = new THREE.Mesh(penHandle, darkTrimWoodMat);
+  phMesh.castShadow = true;
+  root.add(phMesh);
+
+  const penNib = new THREE.ConeGeometry(0.008, 0.045, 4);
+  penNib.rotateZ(-Math.PI / 2 + 0.08);
+  penNib.rotateY(0.35);
+  penNib.translate(inkPos.x - 0.025, 0.024, inkPos.z + 0.072);
+  benchBrassGeos.push(normalizeForMerge(penNib));
+
+  // 7C. Botanical Parchment Scroll with Rolled Curls, Turned Dowels & Brass Magnifying Loupe
+  const scrollCenter = new THREE.Vector3(-9.95, 0.022, 0.15);
+  const scrollRot = 0.24;
+  const scrollGeo = new THREE.PlaneGeometry(0.72, 0.56, 12, 2);
   scrollGeo.rotateX(-Math.PI / 2);
-  scrollGeo.rotateY(0.24);
+  const sPosAttr = scrollGeo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < sPosAttr.count; i++) {
+    const px = sPosAttr.getX(i);
+    sPosAttr.setY(i, Math.pow(Math.abs(px) / 0.36, 2.2) * 0.012);
+  }
+  scrollGeo.computeVertexNormals();
+  scrollGeo.rotateY(scrollRot);
   const scrollMat = new THREE.MeshStandardMaterial({
     map: textures.parchmentAlbedo,
     roughness: 0.9,
     envMapIntensity: 0.2,
+    side: THREE.DoubleSide,
   });
   const scrollMesh = new THREE.Mesh(scrollGeo, scrollMat);
-  scrollMesh.position.set(-4.18, 0.018, 0.28);
+  scrollMesh.position.copy(scrollCenter);
   scrollMesh.receiveShadow = true;
   root.add(scrollMesh);
 
   const dowelGeos: THREE.BufferGeometry[] = [];
+  const scrollRollMat = new THREE.MeshStandardMaterial({ color: '#d7c398', roughness: 0.9, envMapIntensity: 0.18 });
   [-0.36, 0.36].forEach((dx) => {
-    const dowel = new THREE.CylinderGeometry(0.022, 0.022, 0.64, 8);
+    const wx = scrollCenter.x + Math.cos(-scrollRot) * dx;
+    const wz = scrollCenter.z + Math.sin(-scrollRot) * dx;
+    // Rolled paper scroll curl wrapping each dowel
+    const paperRoll = new THREE.CylinderGeometry(0.036, 0.036, 0.56, 12);
+    paperRoll.rotateX(Math.PI / 2);
+    paperRoll.rotateY(scrollRot);
+    paperRoll.translate(wx, 0.044, wz);
+    const prMesh = new THREE.Mesh(paperRoll, scrollRollMat);
+    prMesh.castShadow = true;
+    root.add(prMesh);
+
+    const dowel = new THREE.CylinderGeometry(0.022, 0.022, 0.68, 10);
     dowel.rotateX(Math.PI / 2);
-    dowel.rotateY(0.24);
-    dowel.translate(-4.18 + Math.cos(-0.24) * dx, 0.03, 0.28 + Math.sin(-0.24) * dx);
+    dowel.rotateY(scrollRot);
+    dowel.translate(wx, 0.044, wz);
     dowelGeos.push(normalizeForMerge(dowel));
+
+    [-0.35, 0.35].forEach((endZ) => {
+      const finial = new THREE.SphereGeometry(0.028, 10, 8);
+      finial.translate(
+        wx - Math.sin(-scrollRot) * endZ,
+        0.044,
+        wz + Math.cos(-scrollRot) * endZ,
+      );
+      benchBrassGeos.push(normalizeForMerge(finial));
+    });
   });
   const mergedDowels = safeMerge(dowelGeos);
   if (mergedDowels) {
@@ -1436,135 +2637,362 @@ export function buildWardianVessel(
     root.add(dm);
   }
 
-  const loupeRing = new THREE.TorusGeometry(0.085, 0.012, 8, 18);
+  // Brass Botanist Magnifying Loupe with Double Bezel, Biconvex Lens & Turned Handle at (-9.65, 0.032, 0.6)
+  const loupeX = -9.65;
+  const loupeZ = 0.6;
+  const loupeRing = new THREE.TorusGeometry(0.09, 0.014, 10, 24);
   loupeRing.rotateX(Math.PI / 2);
-  loupeRing.translate(-3.92, 0.03, 0.68);
+  loupeRing.translate(loupeX, 0.032, loupeZ);
   benchBrassGeos.push(normalizeForMerge(loupeRing));
-  const loupeHandle = new THREE.CylinderGeometry(0.012, 0.014, 0.18, 8);
+  const loupeInnerRing = new THREE.TorusGeometry(0.082, 0.006, 8, 22);
+  loupeInnerRing.rotateX(Math.PI / 2);
+  loupeInnerRing.translate(loupeX, 0.04, loupeZ);
+  benchBrassGeos.push(normalizeForMerge(loupeInnerRing));
+
+  const loupeLens = new THREE.SphereGeometry(0.084, 18, 12);
+  loupeLens.scale(1, 0.14, 1);
+  loupeLens.translate(loupeX, 0.032, loupeZ);
+  const loupeLensMesh = new THREE.Mesh(loupeLens, clocheGlassMat);
+  loupeLensMesh.renderOrder = 8;
+  root.add(loupeLensMesh);
+
+  const loupeFerrule = new THREE.CylinderGeometry(0.017, 0.014, 0.045, 10);
+  loupeFerrule.rotateZ(Math.PI / 2);
+  loupeFerrule.rotateY(-0.5);
+  loupeFerrule.translate(loupeX + 0.1, 0.032, loupeZ + 0.055);
+  benchBrassGeos.push(normalizeForMerge(loupeFerrule));
+
+  const loupeHandle = new THREE.CylinderGeometry(0.015, 0.02, 0.18, 10);
   loupeHandle.rotateZ(Math.PI / 2);
   loupeHandle.rotateY(-0.5);
-  loupeHandle.translate(-3.8, 0.028, 0.75);
-  benchBrassGeos.push(normalizeForMerge(loupeHandle));
+  loupeHandle.translate(loupeX + 0.19, 0.032, loupeZ + 0.105);
+  const lhMesh = new THREE.Mesh(loupeHandle, darkTrimWoodMat);
+  lhMesh.castShadow = true;
+  root.add(lhMesh);
 
-  // 7D. Glowing Apothecary Potion Vials with Cork Stoppers at (-5.35, 0, 0.55)
+  const loupePommel = new THREE.SphereGeometry(0.022, 10, 8);
+  loupePommel.translate(loupeX + 0.27, 0.032, loupeZ + 0.15);
+  benchBrassGeos.push(normalizeForMerge(loupePommel));
+
+  // 7D. Sculpted Lathe Apothecary Potion Flasks with Inner Elixir, Corks & Dripped Wax Seals
   const corkGeos: THREE.BufferGeometry[] = [];
+  const waxSealMat = new THREE.MeshStandardMaterial({ color: '#7d161b', roughness: 0.45 });
+  const corkMat = new THREE.MeshStandardMaterial({ color: '#8f6942', roughness: 0.92 });
   const vialSpecs = [
-    { x: -5.38, z: 0.42, col: '#2fb888', h: 0.34 },
-    { x: -5.18, z: 0.68, col: '#e2983b', h: 0.28 },
-    { x: -5.48, z: 0.82, col: '#7c6ae6', h: 0.31 },
+    { x: -11.55, z: 0.48, col: '#2fb888', shape: 'round' as const, h: 0.34 },
+    { x: -11.35, z: 0.78, col: '#e2983b', shape: 'taper' as const, h: 0.3 },
+    { x: -11.65, z: 0.95, col: '#7c6ae6', shape: 'phial' as const, h: 0.36 },
   ];
   vialSpecs.forEach((v) => {
-    attachPropShadow(root, textures, v.x, v.z, 0.16, 0.36);
-    const vialBody = new THREE.CylinderGeometry(0.055, 0.068, v.h, 12);
-    const vialMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(v.col),
-      emissive: new THREE.Color(v.col),
-      emissiveIntensity: 0.48,
-      roughness: 0.18,
-      metalness: 0.08,
-      transparent: true,
-      opacity: 0.85,
-    });
-    const vm = new THREE.Mesh(vialBody, vialMat);
-    vm.position.set(v.x, v.h * 0.5 + 0.014, v.z);
-    vm.castShadow = true;
+    attachPropShadow(root, textures, v.x, v.z, 0.18, 0.4);
+    const pts =
+      v.shape === 'round'
+        ? [
+            new THREE.Vector2(0.0, 0.014),
+            new THREE.Vector2(0.055, 0.014),
+            new THREE.Vector2(0.088, 0.09),
+            new THREE.Vector2(0.082, 0.175),
+            new THREE.Vector2(0.032, 0.24),
+            new THREE.Vector2(0.03, 0.31),
+            new THREE.Vector2(0.044, 0.325),
+            new THREE.Vector2(0.034, 0.33),
+          ]
+        : v.shape === 'taper'
+          ? [
+              new THREE.Vector2(0.0, 0.014),
+              new THREE.Vector2(0.072, 0.014),
+              new THREE.Vector2(0.068, 0.13),
+              new THREE.Vector2(0.028, 0.24),
+              new THREE.Vector2(0.028, 0.28),
+              new THREE.Vector2(0.039, 0.295),
+              new THREE.Vector2(0.03, 0.3),
+            ]
+          : [
+              new THREE.Vector2(0.0, 0.014),
+              new THREE.Vector2(0.048, 0.014),
+              new THREE.Vector2(0.052, 0.23),
+              new THREE.Vector2(0.026, 0.28),
+              new THREE.Vector2(0.026, 0.34),
+              new THREE.Vector2(0.038, 0.355),
+              new THREE.Vector2(0.028, 0.36),
+            ];
+    const outerGlassGeo = new THREE.LatheGeometry(pts, 18);
+    outerGlassGeo.translate(v.x, 0, v.z);
+    const vm = new THREE.Mesh(outerGlassGeo, clocheGlassMat);
+    vm.renderOrder = 8;
     root.add(vm);
 
-    const cork = new THREE.CylinderGeometry(0.036, 0.028, 0.065, 8);
-    cork.translate(v.x, v.h + 0.038, v.z);
+    // Glowing inner elixir core
+    const liqGeo =
+      v.shape === 'round'
+        ? new THREE.SphereGeometry(0.068, 12, 10)
+        : new THREE.CylinderGeometry(0.028, 0.054, v.h * 0.56, 12);
+    const liqMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(v.col),
+      emissive: new THREE.Color(v.col),
+      emissiveIntensity: 0.72,
+      roughness: 0.2,
+      transparent: true,
+      opacity: 0.9,
+    });
+    const lm = new THREE.Mesh(liqGeo, liqMat);
+    lm.position.set(v.x, v.shape === 'round' ? 0.115 : v.h * 0.32 + 0.02, v.z);
+    root.add(lm);
+
+    const cork = new THREE.CylinderGeometry(0.031, 0.022, 0.058, 10);
+    cork.translate(v.x, v.h + 0.02, v.z);
     corkGeos.push(normalizeForMerge(cork));
+
+    const sealCap = new THREE.CylinderGeometry(0.036, 0.033, 0.018, 10);
+    sealCap.translate(v.x, v.h + 0.046, v.z);
+    const sm = new THREE.Mesh(sealCap, waxSealMat);
+    root.add(sm);
   });
   const mergedCorks = safeMerge(corkGeos);
-  if (mergedCorks) root.add(new THREE.Mesh(mergedCorks, terraMat));
+  if (mergedCorks) root.add(new THREE.Mesh(mergedCorks, corkMat));
 
-  // Stone Mortar & Pestle at (-3.85, 0, -1.88)
-  attachPropShadow(root, textures, -3.85, -1.88, 0.32, 0.4);
-  const mortarGeo = new THREE.CylinderGeometry(0.2, 0.14, 0.2, 14);
-  mortarGeo.translate(-3.85, 0.1, -1.88);
-  const pestleGeo = new THREE.CylinderGeometry(0.03, 0.048, 0.28, 10);
-  pestleGeo.rotateZ(0.68);
-  pestleGeo.translate(-3.78, 0.2, -1.86);
+  // Hollowed Lathe Stone Mortar & Ergonomic Pestle with Crushed Herbs at (-9.6, 0, -2.25)
+  const mortarX = -9.6;
+  const mortarZ = -2.25;
+  attachPropShadow(root, textures, mortarX, mortarZ, 0.34, 0.44);
+  const mortarPts = [
+    new THREE.Vector2(0.0, 0.0),
+    new THREE.Vector2(0.14, 0.0),
+    new THREE.Vector2(0.13, 0.035),
+    new THREE.Vector2(0.175, 0.11),
+    new THREE.Vector2(0.215, 0.185),
+    new THREE.Vector2(0.228, 0.215),
+    new THREE.Vector2(0.188, 0.22),
+    new THREE.Vector2(0.162, 0.13),
+    new THREE.Vector2(0.095, 0.068),
+    new THREE.Vector2(0.0, 0.058),
+  ];
+  const mortarGeo = new THREE.LatheGeometry(mortarPts, 22);
+  mortarGeo.translate(mortarX, 0, mortarZ);
+
+  const pestlePts = [
+    new THREE.Vector2(0.0, -0.14),
+    new THREE.Vector2(0.042, -0.11),
+    new THREE.Vector2(0.038, -0.05),
+    new THREE.Vector2(0.024, 0.04),
+    new THREE.Vector2(0.032, 0.12),
+    new THREE.Vector2(0.0, 0.145),
+  ];
+  const pestleGeo = new THREE.LatheGeometry(pestlePts, 14);
+  pestleGeo.rotateZ(0.62);
+  pestleGeo.translate(mortarX + 0.07, 0.19, mortarZ + 0.02);
   const mergedMortar = safeMerge([normalizeForMerge(mortarGeo), normalizeForMerge(pestleGeo)]);
   if (mergedMortar) {
     const mm = new THREE.Mesh(mergedMortar, stoneWallMat);
     mm.castShadow = true;
+    mm.receiveShadow = true;
     root.add(mm);
   }
+  const crushedHerbGeo = new THREE.SphereGeometry(0.115, 12, 6);
+  crushedHerbGeo.scale(1, 0.28, 1);
+  crushedHerbGeo.translate(mortarX, 0.088, mortarZ);
+  root.add(new THREE.Mesh(crushedHerbGeo, ivyMat));
 
-  // 7E. Right Side: Brass Watering Can + Hand-Blown Bell-Jar Cloche + Dish + Seedling Flat
-  const canPos = new THREE.Vector3(4.78, 0, -0.58);
-  attachPropShadow(root, textures, canPos.x, canPos.z, 0.52, 0.45);
-  const canBody = new THREE.CylinderGeometry(0.22, 0.27, 0.46, 16);
-  canBody.translate(canPos.x, 0.23, canPos.z);
+  // 7E. Right Side: Lathe Copper-Brass Watering Can + Mossy Crystal-Fern Bell-Jar Cloche + Dish + Seedling Flat
+  const canPos = new THREE.Vector3(10.45, 0, -0.35);
+  attachPropShadow(root, textures, canPos.x, canPos.z, 0.56, 0.48);
+  const canPts = [
+    new THREE.Vector2(0.0, 0.0),
+    new THREE.Vector2(0.275, 0.0),
+    new THREE.Vector2(0.282, 0.025),
+    new THREE.Vector2(0.265, 0.04),
+    new THREE.Vector2(0.245, 0.23),
+    new THREE.Vector2(0.254, 0.245),
+    new THREE.Vector2(0.222, 0.44),
+    new THREE.Vector2(0.232, 0.465),
+    new THREE.Vector2(0.195, 0.465),
+    new THREE.Vector2(0.185, 0.42),
+  ];
+  const canBody = new THREE.LatheGeometry(canPts, 22);
+  canBody.translate(canPos.x, 0, canPos.z);
   benchBrassGeos.push(normalizeForMerge(canBody));
 
+  // Half-dome splash hood over front opening of watering can
+  const splashHood = new THREE.CylinderGeometry(0.215, 0.22, 0.016, 16, 1, false, 0, Math.PI);
+  splashHood.rotateY(-Math.PI * 0.65);
+  splashHood.translate(canPos.x, 0.455, canPos.z);
+  benchBrassGeos.push(normalizeForMerge(splashHood));
+
   const spoutCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(canPos.x - 0.2, 0.09, canPos.z + 0.05),
-    new THREE.Vector3(canPos.x - 0.44, 0.26, canPos.z + 0.12),
-    new THREE.Vector3(canPos.x - 0.58, 0.42, canPos.z + 0.16),
+    new THREE.Vector3(canPos.x - 0.22, 0.09, canPos.z + 0.05),
+    new THREE.Vector3(canPos.x - 0.42, 0.24, canPos.z + 0.11),
+    new THREE.Vector3(canPos.x - 0.58, 0.43, canPos.z + 0.16),
   ]);
-  benchBrassGeos.push(normalizeForMerge(new THREE.TubeGeometry(spoutCurve, 10, 0.025, 8, false)));
+  benchBrassGeos.push(normalizeForMerge(new THREE.TubeGeometry(spoutCurve, 14, 0.024, 8, false)));
+
+  // Reinforcing cross-strut between watering can neck and spout
+  const spoutStrut = new THREE.CylinderGeometry(0.008, 0.008, 0.24, 6);
+  spoutStrut.rotateZ(1.18);
+  spoutStrut.rotateY(-0.28);
+  spoutStrut.translate(canPos.x - 0.34, 0.34, canPos.z + 0.09);
+  benchBrassGeos.push(normalizeForMerge(spoutStrut));
 
   const handleCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(canPos.x + 0.18, 0.42, canPos.z - 0.04),
-    new THREE.Vector3(canPos.x + 0.42, 0.44, canPos.z - 0.1),
-    new THREE.Vector3(canPos.x + 0.4, 0.18, canPos.z - 0.08),
+    new THREE.Vector3(canPos.x + 0.06, 0.46, canPos.z - 0.02),
+    new THREE.Vector3(canPos.x + 0.26, 0.58, canPos.z - 0.06),
+    new THREE.Vector3(canPos.x + 0.44, 0.44, canPos.z - 0.1),
+    new THREE.Vector3(canPos.x + 0.41, 0.18, canPos.z - 0.08),
     new THREE.Vector3(canPos.x + 0.24, 0.1, canPos.z - 0.05),
   ]);
-  benchBrassGeos.push(normalizeForMerge(new THREE.TubeGeometry(handleCurve, 12, 0.018, 6, false)));
+  benchBrassGeos.push(normalizeForMerge(new THREE.TubeGeometry(handleCurve, 16, 0.017, 8, false)));
 
-  // Hand-Blown Glass Bell-Jar Cloche at (4.15, 0, -1.95) housing a glowing crystal fern
-  const clochePos = new THREE.Vector3(4.15, 0, -1.95);
-  attachPropShadow(root, textures, clochePos.x, clochePos.z, 0.42, 0.45);
-  const clocheBase = new THREE.CylinderGeometry(0.32, 0.34, 0.07, 16);
-  clocheBase.translate(clochePos.x, 0.035, clochePos.z);
+  // Flared lathe brass rose sprinkler head
+  const rosePts = [
+    new THREE.Vector2(0.022, 0.0),
+    new THREE.Vector2(0.032, 0.025),
+    new THREE.Vector2(0.068, 0.06),
+    new THREE.Vector2(0.072, 0.072),
+    new THREE.Vector2(0.0, 0.078),
+  ];
+  const roseHead = new THREE.LatheGeometry(rosePts, 14);
+  roseHead.rotateZ(1.02);
+  roseHead.rotateY(-0.25);
+  roseHead.translate(canPos.x - 0.58, 0.43, canPos.z + 0.16);
+  benchBrassGeos.push(normalizeForMerge(roseHead));
+
+  // Hand-Blown Glass Bell-Jar Cloche at (9.7, 0, -2.55) housing mossy mound & glowing crystal fern
+  const clochePos = new THREE.Vector3(9.7, 0, -2.55);
+  attachPropShadow(root, textures, clochePos.x, clochePos.z, 0.44, 0.48);
+  const clocheBasePts = [
+    new THREE.Vector2(0.0, 0.0),
+    new THREE.Vector2(0.35, 0.0),
+    new THREE.Vector2(0.34, 0.035),
+    new THREE.Vector2(0.31, 0.055),
+    new THREE.Vector2(0.32, 0.078),
+    new THREE.Vector2(0.0, 0.078),
+  ];
+  const clocheBase = new THREE.LatheGeometry(clocheBasePts, 24);
+  clocheBase.translate(clochePos.x, 0, clochePos.z);
   const cbMesh = new THREE.Mesh(clocheBase, darkTrimWoodMat);
   cbMesh.castShadow = true;
   root.add(cbMesh);
 
-  const clocheSpecimen = new THREE.DodecahedronGeometry(0.16, 1);
-  clocheSpecimen.scale(1.1, 1.35, 1.1);
-  clocheSpecimen.translate(clochePos.x, 0.24, clochePos.z);
+  const clocheBrassRim = new THREE.TorusGeometry(0.275, 0.01, 6, 22);
+  clocheBrassRim.rotateX(Math.PI / 2);
+  clocheBrassRim.translate(clochePos.x, 0.08, clochePos.z);
+  benchBrassGeos.push(normalizeForMerge(clocheBrassRim));
+
+  const clocheMoss = new THREE.SphereGeometry(0.24, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.5);
+  clocheMoss.scale(1, 0.36, 1);
+  clocheMoss.translate(clochePos.x, 0.075, clochePos.z);
+  root.add(new THREE.Mesh(clocheMoss, ivyMat));
+
   const clocheSpecimenMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#328f68'),
-    emissive: new THREE.Color('#27a874'),
+    color: new THREE.Color('#2f9468'),
+    emissive: new THREE.Color('#1f8e60'),
     emissiveIntensity: 0.45,
-    roughness: 0.4,
+    roughness: 0.38,
   });
-  root.add(new THREE.Mesh(clocheSpecimen, clocheSpecimenMat));
-
-  const clocheJar = new THREE.CylinderGeometry(0.26, 0.26, 0.46, 16, 1, true);
-  clocheJar.translate(clochePos.x, 0.3, clochePos.z);
-  const clocheCap = new THREE.SphereGeometry(0.26, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5);
-  clocheCap.translate(clochePos.x, 0.53, clochePos.z);
-  const mergedClocheJar = safeMerge([normalizeForMerge(clocheJar), normalizeForMerge(clocheCap)]);
-  if (mergedClocheJar) {
-    const cjMesh = new THREE.Mesh(mergedClocheJar, clocheGlassMat);
-    cjMesh.renderOrder = 8;
-    root.add(cjMesh);
+  const clocheFronds: THREE.BufferGeometry[] = [];
+  for (let f = 0; f < 10; f++) {
+    const fa = (f / 10) * Math.PI * 2;
+    const reach = f % 2 === 0 ? 0.21 : 0.16;
+    const tipY = f % 2 === 0 ? 0.42 : 0.32;
+    const fCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(clochePos.x, 0.13, clochePos.z),
+      new THREE.Vector3(
+        clochePos.x + Math.cos(fa) * reach * 0.55,
+        0.13 + tipY * 0.72,
+        clochePos.z + Math.sin(fa) * reach * 0.55,
+      ),
+      new THREE.Vector3(
+        clochePos.x + Math.cos(fa) * reach,
+        0.13 + tipY * 0.54,
+        clochePos.z + Math.sin(fa) * reach,
+      ),
+    ]);
+    clocheFronds.push(normalizeForMerge(new THREE.TubeGeometry(fCurve, 8, 0.012, 5, false)));
   }
-  const clocheKnob = new THREE.SphereGeometry(0.038, 10, 8);
-  clocheKnob.translate(clochePos.x, 0.81, clochePos.z);
-  benchBrassGeos.push(normalizeForMerge(clocheKnob));
+  const mergedClocheSpecimen = safeMerge(clocheFronds);
+  if (mergedClocheSpecimen) root.add(new THREE.Mesh(mergedClocheSpecimen, clocheSpecimenMat));
 
-  // Terracotta bench pots with moss/fern crowns
+  const clocheCore = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.052, 0),
+    new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#ffe088'),
+      emissive: new THREE.Color('#ffb844'),
+      emissiveIntensity: 1.45,
+      roughness: 0.18,
+    }),
+  );
+  clocheCore.position.set(clochePos.x, 0.26, clochePos.z);
+  root.add(clocheCore);
+
+  // Rolled-lip lathe glass bell dome + turned finial knob
+  const clocheGlassPts = [
+    new THREE.Vector2(0.285, 0.082),
+    new THREE.Vector2(0.262, 0.105),
+    new THREE.Vector2(0.262, 0.54),
+    new THREE.Vector2(0.225, 0.67),
+    new THREE.Vector2(0.13, 0.76),
+    new THREE.Vector2(0.0, 0.79),
+  ];
+  const clocheJarGeo = new THREE.LatheGeometry(clocheGlassPts, 24);
+  clocheJarGeo.translate(clochePos.x, 0, clochePos.z);
+  const cjMesh = new THREE.Mesh(clocheJarGeo, clocheGlassMat);
+  cjMesh.renderOrder = 8;
+  root.add(cjMesh);
+
+  const clocheKnob = new THREE.SphereGeometry(0.036, 12, 8);
+  clocheKnob.translate(clochePos.x, 0.815, clochePos.z);
+  benchBrassGeos.push(normalizeForMerge(clocheKnob));
+  const clocheKnobRing = new THREE.TorusGeometry(0.032, 0.007, 6, 14);
+  clocheKnobRing.translate(clochePos.x, 0.865, clochePos.z);
+  benchBrassGeos.push(normalizeForMerge(clocheKnobRing));
+
+  // Turned Collared Terracotta Bench Pots with Drainage Saucers & Potting Soil
   const benchPots: [number, number, number][] = [
-    [5.22, 0.65, 0.24],
-    [5.35, -1.78, 0.22],
+    [10.95, 0.95, 0.25],
+    [11.05, -2.65, 0.23],
   ];
   const bPotGeos: THREE.BufferGeometry[] = [];
+  const bSoilGeos: THREE.BufferGeometry[] = [];
   const bLeafGeos: THREE.BufferGeometry[] = [];
   benchPots.forEach(([bx, bz, br]) => {
-    attachPropShadow(root, textures, bx, bz, br * 1.7, 0.42);
-    const p = new THREE.CylinderGeometry(br, br * 0.72, br * 1.45, 14);
-    p.translate(bx, br * 0.725, bz);
+    attachPropShadow(root, textures, bx, bz, br * 1.75, 0.44);
+    // Drainage saucer dish
+    const saucerPts = [
+      new THREE.Vector2(0.0, 0.0),
+      new THREE.Vector2(br * 0.84, 0.0),
+      new THREE.Vector2(br * 0.98, br * 0.22),
+      new THREE.Vector2(br * 0.9, br * 0.24),
+      new THREE.Vector2(br * 0.78, br * 0.06),
+      new THREE.Vector2(0.0, br * 0.06),
+    ];
+    const saucer = new THREE.LatheGeometry(saucerPts, 16);
+    saucer.translate(bx, 0, bz);
+    bPotGeos.push(normalizeForMerge(saucer));
+
+    // Collared pot
+    const potPts = [
+      new THREE.Vector2(0.0, br * 0.06),
+      new THREE.Vector2(br * 0.7, br * 0.06),
+      new THREE.Vector2(br * 0.94, br * 1.18),
+      new THREE.Vector2(br * 1.04, br * 1.24),
+      new THREE.Vector2(br * 1.04, br * 1.48),
+      new THREE.Vector2(br * 0.92, br * 1.48),
+      new THREE.Vector2(br * 0.88, br * 1.3),
+    ];
+    const p = new THREE.LatheGeometry(potPts, 18);
+    p.translate(bx, 0, bz);
     bPotGeos.push(normalizeForMerge(p));
-    for (let k = 0; k < 5; k++) {
-      const ka = (k / 5) * Math.PI * 2;
-      const leaf = new THREE.ConeGeometry(br * 0.42, br * 1.5, 5);
-      leaf.rotateX(0.58);
+
+    const potSoil = new THREE.CylinderGeometry(br * 0.87, br * 0.87, 0.03, 14);
+    potSoil.translate(bx, br * 1.34, bz);
+    bSoilGeos.push(normalizeForMerge(potSoil));
+
+    for (let k = 0; k < 8; k++) {
+      const ka = (k / 8) * Math.PI * 2;
+      const leaf = new THREE.ConeGeometry(br * 0.36, br * 1.48, 5);
+      leaf.scale(1.0, 1.0, 0.42);
+      leaf.rotateX(0.54 + (k % 2) * 0.28);
       leaf.rotateY(ka);
-      leaf.translate(bx + Math.cos(ka) * br * 0.28, br * 1.65, bz + Math.sin(ka) * br * 0.28);
+      leaf.translate(bx + Math.cos(ka) * br * 0.26, br * 1.66, bz + Math.sin(ka) * br * 0.26);
       bLeafGeos.push(normalizeForMerge(leaf));
     }
   });
@@ -1581,54 +3009,58 @@ export function buildWardianVessel(
     root.add(lm);
   }
 
-  // Glazed Stoneware Specimen Dish at (4.28, 0, 1.45)
-  const dishPos = new THREE.Vector3(4.28, 0, 1.45);
-  attachPropShadow(root, textures, dishPos.x, dishPos.z, 0.58, 0.44);
+  // Glazed Stoneware Specimen Dish with River Stones & Emerald Quartz Crystal Cluster at (9.85, 0, 2.05)
+  const dishPos = new THREE.Vector3(9.85, 0, 2.05);
+  attachPropShadow(root, textures, dishPos.x, dishPos.z, 0.58, 0.46);
   const dishPts = [
     new THREE.Vector2(0.0, 0.0),
-    new THREE.Vector2(0.34, 0.0),
-    new THREE.Vector2(0.4, 0.055),
-    new THREE.Vector2(0.38, 0.07),
-    new THREE.Vector2(0.32, 0.025),
-    new THREE.Vector2(0.0, 0.025),
+    new THREE.Vector2(0.32, 0.0),
+    new THREE.Vector2(0.41, 0.062),
+    new THREE.Vector2(0.395, 0.078),
+    new THREE.Vector2(0.32, 0.03),
+    new THREE.Vector2(0.0, 0.028),
   ];
-  const dishGeo = new THREE.LatheGeometry(dishPts, 20);
+  const dishGeo = new THREE.LatheGeometry(dishPts, 24);
   dishGeo.translate(dishPos.x, 0, dishPos.z);
-  const stonewareMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#2c3632'),
-    roughness: 0.34,
-    metalness: 0.08,
-    envMapIntensity: 0.6,
+  const stonewareMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color('#293632'),
+    roughness: 0.24,
+    metalness: 0.06,
+    clearcoat: 0.65,
+    clearcoatRoughness: 0.18,
+    envMapIntensity: 0.85,
   });
   const dishMesh = new THREE.Mesh(dishGeo, stonewareMat);
   dishMesh.castShadow = true;
   dishMesh.receiveShadow = true;
   root.add(dishMesh);
 
-  const spareGeo = new THREE.DodecahedronGeometry(0.078, 1);
+  const spareGeo = new THREE.DodecahedronGeometry(0.075, 1);
   const spareMat = new THREE.MeshStandardMaterial({
     map: textures.stoneAlbedo,
-    roughness: 0.48,
+    normalMap: textures.stoneNormal,
+    normalScale: new THREE.Vector2(0.9, 0.9),
+    roughness: 0.44,
     metalness: 0.05,
-    envMapIntensity: 0.45,
+    envMapIntensity: 0.55,
   });
   const spareStones = new THREE.InstancedMesh(spareGeo, spareMat, 5);
   const dObj = new THREE.Object3D();
   const sCol = new THREE.Color();
   const offsets = [
-    [-0.1, 0.05, -0.05],
-    [0.08, 0.045, 0.07],
-    [-0.02, 0.05, 0.11],
-    [0.12, 0.045, -0.08],
-    [0.0, 0.085, 0.01],
+    [-0.12, 0.052, -0.05],
+    [0.09, 0.048, 0.08],
+    [-0.03, 0.052, 0.12],
+    [0.14, 0.048, -0.09],
+    [-0.02, 0.088, 0.01],
   ];
   offsets.forEach(([ox, oy, oz], idx) => {
     dObj.position.set(dishPos.x + ox, oy, dishPos.z + oz);
     dObj.rotation.set(idx * 0.9, idx * 1.4, idx * 0.5);
-    dObj.scale.set(1.1, 0.65, 0.95);
+    dObj.scale.set(1.1, 0.62, 0.92);
     dObj.updateMatrix();
     spareStones.setMatrixAt(idx, dObj.matrix);
-    sCol.set(idx % 2 === 0 ? '#5a5d58' : '#454946');
+    sCol.set(idx % 2 === 0 ? '#5d605b' : '#434845');
     spareStones.setColorAt(idx, sCol);
   });
   spareStones.instanceMatrix.needsUpdate = true;
@@ -1636,53 +3068,173 @@ export function buildWardianVessel(
   spareStones.castShadow = true;
   root.add(spareStones);
 
-  // Brass botanical shears & wooden seedling tray at (4.95, 0, 2.35) + Jute Twine Spool
+  // Raw glowing quartz crystal cluster inside dish
+  const crystalMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color('#78cbb0'),
+    emissive: new THREE.Color('#1f614d'),
+    emissiveIntensity: 0.38,
+    roughness: 0.1,
+    metalness: 0.05,
+    clearcoat: 1.0,
+    transparent: true,
+    opacity: 0.88,
+    envMapIntensity: 1.8,
+  });
+  const crystalSpikes: THREE.BufferGeometry[] = [];
+  [
+    { ox: 0.05, oz: -0.02, h: 0.14, tilt: 0.22, rot: 0.3 },
+    { ox: 0.09, oz: 0.01, h: 0.1, tilt: -0.35, rot: 1.2 },
+    { ox: 0.03, oz: 0.03, h: 0.085, tilt: 0.42, rot: 2.4 },
+  ].forEach(({ ox, oz, h, tilt, rot }) => {
+    const c = new THREE.CylinderGeometry(0.004, 0.024, h, 6);
+    c.rotateZ(tilt);
+    c.rotateY(rot);
+    c.translate(dishPos.x + ox, 0.055 + h * 0.35, dishPos.z + oz);
+    crystalSpikes.push(normalizeForMerge(c));
+  });
+  const mergedCrystals = safeMerge(crystalSpikes);
+  if (mergedCrystals) root.add(new THREE.Mesh(mergedCrystals, crystalMat));
+
+  // Brass & Forged-Steel Looped Botanical Pruning Shears at (9.15, 0.016, 2.95)
+  const shearSteelGeos: THREE.BufferGeometry[] = [];
   for (let b = -1; b <= 1; b += 2) {
-    const blade = new THREE.BoxGeometry(0.32, 0.01, 0.026);
-    blade.rotateY(0.52 + b * 0.11);
-    blade.translate(3.72, 0.015, 2.32);
-    benchBrassGeos.push(normalizeForMerge(blade));
+    const blade = new THREE.BoxGeometry(0.18, 0.009, 0.024);
+    blade.rotateY(0.52 + b * 0.14);
+    blade.translate(9.09, 0.016, 2.91);
+    shearSteelGeos.push(normalizeForMerge(blade));
+
+    const bowLoop = new THREE.TorusGeometry(0.034, 0.007, 6, 14);
+    bowLoop.scale(1.35, 0.85, 1.0);
+    bowLoop.rotateX(Math.PI / 2);
+    bowLoop.rotateY(0.52 + b * 0.18);
+    bowLoop.translate(9.24 + b * 0.025, 0.016, 3.01 - b * 0.03);
+    benchBrassGeos.push(normalizeForMerge(bowLoop));
+  }
+  const shearPivot = new THREE.CylinderGeometry(0.01, 0.01, 0.018, 8);
+  shearPivot.translate(9.16, 0.018, 2.96);
+  benchBrassGeos.push(normalizeForMerge(shearPivot));
+  const mergedShearBlades = safeMerge(shearSteelGeos);
+  if (mergedShearBlades) root.add(new THREE.Mesh(mergedShearBlades, benchSteelMat));
+
+  // Lathe-Turned Jute Twine Spool with Walnut Flanges & Loose Twine Tail at (9.65, 0, 2.95)
+  attachPropShadow(root, textures, 9.65, 2.95, 0.22, 0.38);
+  const twineFlangeGeos: THREE.BufferGeometry[] = [];
+  [0.01, 0.16].forEach((fy) => {
+    const flange = new THREE.CylinderGeometry(0.095, 0.095, 0.018, 16);
+    flange.translate(9.65, fy, 2.95);
+    twineFlangeGeos.push(normalizeForMerge(flange));
+  });
+  const mergedFlanges = safeMerge(twineFlangeGeos);
+  if (mergedFlanges) root.add(new THREE.Mesh(mergedFlanges, darkTrimWoodMat));
+
+  const twinePts = [
+    new THREE.Vector2(0.074, 0.018),
+    new THREE.Vector2(0.084, 0.045),
+    new THREE.Vector2(0.078, 0.072),
+    new THREE.Vector2(0.085, 0.098),
+    new THREE.Vector2(0.076, 0.125),
+    new THREE.Vector2(0.083, 0.15),
+  ];
+  const twineGeo = new THREE.LatheGeometry(twinePts, 18);
+  twineGeo.translate(9.65, 0, 2.95);
+  const twineMat = new THREE.MeshStandardMaterial({ color: '#9c7e54', roughness: 0.94, envMapIntensity: 0.14 });
+  const twineTail = new THREE.TubeGeometry(
+    new THREE.CatmullRomCurve3([
+      new THREE.Vector3(9.72, 0.06, 2.97),
+      new THREE.Vector3(9.81, 0.012, 3.04),
+      new THREE.Vector3(9.89, 0.01, 2.96),
+    ]),
+    10,
+    0.006,
+    5,
+    false,
+  );
+  const mergedTwine = safeMerge([normalizeForMerge(twineGeo), normalizeForMerge(twineTail)]);
+  if (mergedTwine) {
+    const tm = new THREE.Mesh(mergedTwine, twineMat);
+    tm.castShadow = true;
+    root.add(tm);
   }
 
-  // Jute botanical twine spool at (4.12, 0, 2.32)
-  attachPropShadow(root, textures, 4.12, 2.32, 0.2, 0.35);
-  const twineGeo = new THREE.CylinderGeometry(0.085, 0.085, 0.16, 12);
-  twineGeo.translate(4.12, 0.08, 2.32);
-  const twineMat = new THREE.MeshStandardMaterial({ color: '#9c7e54', roughness: 0.95, envMapIntensity: 0.12 });
-  const twineMesh = new THREE.Mesh(twineGeo, twineMat);
-  twineMesh.castShadow = true;
-  root.add(twineMesh);
-
-  // Watering can rose sprinkler tip
-  const roseHead = new THREE.CylinderGeometry(0.055, 0.025, 0.05, 10);
-  roseHead.rotateZ(0.95);
-  roseHead.translate(canPos.x - 0.6, 0.43, canPos.z + 0.16);
-  benchBrassGeos.push(normalizeForMerge(roseHead));
-
-  // Wooden seedling flat with dark soil & sprouted shoots
-  attachPropShadow(root, textures, 5.15, 2.38, 0.65, 0.4);
-  const trayGeo = new THREE.BoxGeometry(0.86, 0.12, 0.58);
-  trayGeo.rotateY(-0.22);
-  trayGeo.translate(5.15, 0.06, 2.38);
+  // Chamfered Wooden Seedling Flat with Brass Corner Brackets, Peat Cells, Sprouts & Plant Labels at (10.85, 0, 3.05)
+  const trayX = 10.85;
+  const trayZ = 3.05;
+  attachPropShadow(root, textures, trayX, trayZ, 0.65, 0.44);
+  const trayRot = -0.22;
+  const trayGeo = new THREE.BoxGeometry(0.88, 0.12, 0.6);
+  trayGeo.rotateY(trayRot);
+  trayGeo.translate(trayX, 0.06, trayZ);
   const trayMesh = new THREE.Mesh(trayGeo, walnutMat);
   trayMesh.castShadow = true;
   trayMesh.receiveShadow = true;
   root.add(trayMesh);
 
-  const traySoilGeo = new THREE.BoxGeometry(0.76, 0.04, 0.48);
-  traySoilGeo.rotateY(-0.22);
-  traySoilGeo.translate(5.15, 0.11, 2.38);
-  const traySoilMat = new THREE.MeshStandardMaterial({
-    map: textures.soilAlbedo,
-    roughness: 0.94,
-    envMapIntensity: 0.2,
+  // Brass corner braces on seedling flat
+  const cosT = Math.cos(trayRot);
+  const sinT = Math.sin(trayRot);
+  [
+    [-1, -1],
+    [1, -1],
+    [-1, 1],
+    [1, 1],
+  ].forEach(([sx, sz]) => {
+    const br = new THREE.BoxGeometry(0.06, 0.124, 0.06);
+    br.rotateY(trayRot);
+    const lx = sx * 0.42;
+    const lz = sz * 0.28;
+    br.translate(trayX + lx * cosT + lz * sinT, 0.062, trayZ - lx * sinT + lz * cosT);
+    benchBrassGeos.push(normalizeForMerge(br));
   });
-  root.add(new THREE.Mesh(traySoilGeo, traySoilMat));
 
-  // 7F. Two Turned-Brass Workbench Taper Candlesticks beside Journal & Bell-Jar Cloche
+  const traySoilGeo = new THREE.BoxGeometry(0.78, 0.036, 0.5);
+  traySoilGeo.rotateY(trayRot);
+  traySoilGeo.translate(trayX, 0.11, trayZ);
+  bSoilGeos.push(normalizeForMerge(traySoilGeo));
+
+  const mergedTrayAndPotSoil = safeMerge(bSoilGeos);
+  if (mergedTrayAndPotSoil) {
+    const traySoilMat = new THREE.MeshStandardMaterial({
+      map: textures.soilAlbedo,
+      normalMap: textures.soilNormal,
+      roughnessMap: textures.soilRoughness,
+      roughness: 1.0,
+      envMapIntensity: 0.25,
+    });
+    root.add(new THREE.Mesh(mergedTrayAndPotSoil, traySoilMat));
+  }
+
+  // Miniature multi-leaf botanical sprouts & parchment-faced brass label stakes
+  const traySprouts: THREE.BufferGeometry[] = [];
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 3; col++) {
+      const lx = (col - 1) * 0.22;
+      const lz = (row - 1) * 0.14;
+      const sx = trayX + lx * cosT + lz * sinT;
+      const sz = trayZ - lx * sinT + lz * cosT;
+      for (let lf = 0; lf < 4; lf++) {
+        const sp = new THREE.ConeGeometry(0.022, 0.125, 5);
+        sp.scale(1.0, 1.0, 0.45);
+        sp.rotateX(0.45);
+        sp.rotateY((lf / 4) * Math.PI * 2 + row * 0.6);
+        sp.translate(sx, 0.16, sz);
+        traySprouts.push(normalizeForMerge(sp));
+      }
+    }
+  }
+  const mergedSprouts = safeMerge(traySprouts);
+  if (mergedSprouts) root.add(new THREE.Mesh(mergedSprouts, ivyMat));
+  [-0.24, 0.24].forEach((tagOff) => {
+    const stake = new THREE.BoxGeometry(0.032, 0.14, 0.008);
+    stake.rotateX(-0.18);
+    stake.rotateY(trayRot);
+    stake.translate(trayX + tagOff * cosT - 0.16 * sinT, 0.17, trayZ - tagOff * sinT - 0.16 * cosT);
+    benchBrassGeos.push(normalizeForMerge(stake));
+  });
+
+  // 7F. Two Turned-Brass Workbench Taper Candlesticks + Melted Drip Collars + Brass Candle Snuffer
   const benchCandles: { x: number; z: number; h: number }[] = [
-    { x: -3.55, z: -1.65, h: 0.26 },
-    { x: 3.62, z: -1.68, h: 0.23 },
+    { x: -9.35, z: -2.85, h: 0.28 },
+    { x: 9.15, z: -2.15, h: 0.25 },
   ];
   const benchStickWaxGeos: THREE.BufferGeometry[] = [];
   const benchStickFlameGeos: THREE.BufferGeometry[] = [];
@@ -1690,21 +3242,28 @@ export function buildWardianVessel(
     attachPropShadow(root, textures, x, z, 0.22, 0.38);
     const holderPts = [
       new THREE.Vector2(0.0, 0.0),
-      new THREE.Vector2(0.11, 0.0),
-      new THREE.Vector2(0.095, 0.025),
+      new THREE.Vector2(0.115, 0.0),
+      new THREE.Vector2(0.098, 0.025),
       new THREE.Vector2(0.035, 0.055),
-      new THREE.Vector2(0.024, 0.13),
-      new THREE.Vector2(0.058, 0.155),
-      new THREE.Vector2(0.036, 0.175),
-      new THREE.Vector2(0.0, 0.175),
+      new THREE.Vector2(0.022, 0.13),
+      new THREE.Vector2(0.076, 0.158),
+      new THREE.Vector2(0.08, 0.172),
+      new THREE.Vector2(0.038, 0.178),
+      new THREE.Vector2(0.0, 0.178),
     ];
-    const holder = new THREE.LatheGeometry(holderPts, 14);
+    const holder = new THREE.LatheGeometry(holderPts, 16);
     holder.translate(x, 0, z);
     benchBrassGeos.push(normalizeForMerge(holder));
 
-    const stick = new THREE.CylinderGeometry(0.024, 0.028, h, 10);
+    const stick = new THREE.CylinderGeometry(0.023, 0.028, h, 12);
     stick.translate(x, 0.17 + h * 0.5, z);
     benchStickWaxGeos.push(normalizeForMerge(stick));
+
+    // Melted wax drip collar around candle top
+    const dripCollar = new THREE.TorusGeometry(0.024, 0.007, 6, 12);
+    dripCollar.rotateX(Math.PI / 2);
+    dripCollar.translate(x, 0.17 + h - 0.015, z);
+    benchStickWaxGeos.push(normalizeForMerge(dripCollar));
 
     const tipY = 0.17 + h;
     const tipFlame = flameCoreGeo.clone();
@@ -1713,6 +3272,19 @@ export function buildWardianVessel(
     benchStickFlameGeos.push(normalizeForMerge(tipFlame));
     haloPointsData.push({ pos: [x, tipY + 0.07, z], size: 1.35, phase: 5.2 + idx * 1.7 });
   });
+
+  // Resting Brass Candle Snuffer beside Right Candlestick (9.37, 0.025, -1.99)
+  const snufferBell = new THREE.ConeGeometry(0.034, 0.075, 12, 1, true);
+  snufferBell.rotateZ(Math.PI * 0.42);
+  snufferBell.rotateY(0.45);
+  snufferBell.translate(9.37, 0.034, -1.99);
+  benchBrassGeos.push(normalizeForMerge(snufferBell));
+  const snufferHandle = new THREE.CylinderGeometry(0.006, 0.006, 0.24, 6);
+  snufferHandle.rotateZ(Math.PI / 2);
+  snufferHandle.rotateY(0.45);
+  snufferHandle.translate(9.49, 0.024, -2.05);
+  benchBrassGeos.push(normalizeForMerge(snufferHandle));
+
   const mergedBenchWax = safeMerge(benchStickWaxGeos);
   if (mergedBenchWax) root.add(new THREE.Mesh(mergedBenchWax, candleWaxMat));
   const mergedBenchFlames = safeMerge(benchStickFlameGeos);
@@ -1728,6 +3300,18 @@ export function buildWardianVessel(
     bm.castShadow = true;
     root.add(bm);
   }
+
+  const hogwartsAssets = buildHogwartsAssets(
+    textures,
+    brassMat,
+    ironMat,
+    darkTrimWoodMat,
+    clocheGlassMat,
+    terraMat,
+    ivyMat,
+  );
+  root.add(hogwartsAssets.group);
+  haloPointsData.push(...hogwartsAssets.haloPoints);
 
   // Single-Draw-Call Volumetric Warm Glow Halos across all Lanterns, Sconces, Path Lamps & Candlesticks
   const haloPositions = new Float32Array(haloPointsData.length * 3);
@@ -1759,22 +3343,36 @@ export function buildWardianVessel(
       uniform float uNight;
       uniform float uPixelRatio;
       varying float vAlpha;
+      varying float vPhase;
       void main() {
-        float pulse = 0.92 + 0.08 * sin(uTime * 3.4 + aParams.y * 2.7);
-        vAlpha = (0.36 + uNight * 0.46) * pulse;
+        vPhase = aParams.y;
+        float pulse = 0.91 + 0.06 * sin(uTime * 3.4 + aParams.y * 2.7) + 0.03 * cos(uTime * 7.8 + aParams.y * 4.1);
+        vAlpha = (0.38 + uNight * 0.48) * pulse;
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        gl_PointSize = clamp(aParams.x * uPixelRatio * (460.0 / max(-mv.z, 0.8)) * pulse, 10.0, 180.0);
+        gl_PointSize = clamp(aParams.x * uPixelRatio * (490.0 / max(-mv.z, 0.8)) * pulse, 10.0, 195.0);
         gl_Position = projectionMatrix * mv;
       }
     `,
     fragmentShader: `
       uniform sampler2D uMap;
+      uniform float uTime;
       varying float vAlpha;
+      varying float vPhase;
       void main() {
+        vec2 p = gl_PointCoord - 0.5;
+        float r = length(p) * 2.0;
+        if (r > 1.0) discard;
         vec4 tex = texture2D(uMap, gl_PointCoord);
-        float a = tex.a * vAlpha;
+        float core = exp(-r * r * 12.0);
+        float bloom = exp(-r * r * 3.8) * (1.0 - smoothstep(0.65, 1.0, r));
+        float rot = sin(uTime * 0.55 + vPhase) * 0.12;
+        float cs = cos(rot), sn = sin(rot);
+        vec2 rp = mat2(cs, -sn, sn, cs) * p;
+        float crossRay = (exp(-abs(rp.y) * 32.0) * exp(-abs(rp.x) * 6.0) + exp(-abs(rp.x) * 32.0) * exp(-abs(rp.y) * 6.0)) * (1.0 - smoothstep(0.45, 0.98, r)) * 0.28;
+        vec3 col = mix(vec3(1.0, 0.64, 0.22), vec3(1.0, 0.95, 0.78), clamp(core + crossRay, 0.0, 1.0));
+        float a = (tex.a * 0.42 + bloom * 0.58 + core * 0.4 + crossRay) * vAlpha;
         if (a < 0.01) discard;
-        gl_FragColor = vec4(vec3(1.0, 0.78, 0.44) * tex.rgb, a);
+        gl_FragColor = vec4(col * a * 1.15, a);
       }
     `,
   });
@@ -1787,11 +3385,18 @@ export function buildWardianVessel(
   root.add(candlesMesh);
   root.add(flameCoreMesh);
   root.add(flamesMesh);
+  root.add(floatingLampBrassMesh);
+  root.add(floatingLampIronMesh);
+  root.add(floatingLampGlassMesh);
+  root.add(floatingLampFlamesMesh);
+  root.add(floatingLampHalosMesh);
+  root.add(candleEmbersMesh);
 
   // Freeze static conservatory and props matrices so Three.js skips needless matrix rebuilds each frame
   root.traverse((obj) => {
     if (obj === root || obj === glassDomeGroup) return;
     if (obj.parent === glassDomeGroup) return;
+    if (obj.userData.dynamicAnim) return;
     obj.updateMatrix();
     obj.matrixAutoUpdate = false;
   });
@@ -1822,19 +3427,32 @@ export function buildWardianVessel(
     },
     setPixelRatio: (pixelRatio: number) => {
       haloUniforms.uPixelRatio.value = pixelRatio;
+      emberUniforms.uPixelRatio.value = pixelRatio;
+      yuleDecor.setPixelRatio(pixelRatio);
     },
     updateConservatory: (elapsed: number, windPhase: number, windSway: number, nightFactor: number) => {
       outerTrees.update(windPhase, windSway);
+      outerSanctuary.update(elapsed, windPhase, windSway, nightFactor);
+      yuleDecor.update(elapsed, nightFactor);
+      hogwartsAssets.update(elapsed, nightFactor);
       const breathe = 0.94 + Math.sin(elapsed * 3.8) * 0.06;
-      lanternGlowMat.emissiveIntensity = (0.9 + nightFactor * 1.7) * breathe;
+      lanternGlowMat.emissiveIntensity = (1.1 + nightFactor * 1.9) * breathe;
+      lanternGlassMat.emissiveIntensity = 0.08 + nightFactor * 0.16;
+      floatingLampGlassMat.emissiveIntensity = 0.08 + nightFactor * 0.16;
       lampBulbMat.emissiveIntensity = 1.2 + nightFactor * 1.8;
       emeraldShadeMat.emissiveIntensity = 0.26 + nightFactor * 0.52;
       deskLampLight.intensity = 0.42 + nightFactor * 1.15;
       transomMat.emissiveIntensity = 0.15 + nightFactor * 0.58;
       candleUniforms.uTime.value = elapsed;
       candleUniforms.uNight.value = nightFactor;
+      lampUniforms.uTime.value = elapsed;
+      lampUniforms.uNight.value = nightFactor;
+      emberUniforms.uTime.value = elapsed;
+      emberUniforms.uNight.value = nightFactor;
       haloUniforms.uTime.value = elapsed;
       haloUniforms.uNight.value = nightFactor;
+      snowUniforms.uTime.value = elapsed;
+      snowUniforms.uNight.value = nightFactor;
     },
   };
 }

@@ -4,14 +4,19 @@ export interface ProceduralTextureSet {
   soilAlbedo: THREE.CanvasTexture;
   soilBump: THREE.CanvasTexture;
   soilNormal: THREE.CanvasTexture;
+  soilRoughness: THREE.CanvasTexture;
   fernAlbedo: THREE.CanvasTexture;
   fernBump: THREE.CanvasTexture;
+  fernNormal: THREE.CanvasTexture;
   mossAlbedo: THREE.CanvasTexture;
   mossBump: THREE.CanvasTexture;
+  mossNormal: THREE.CanvasTexture;
   stoneAlbedo: THREE.CanvasTexture;
   stoneBump: THREE.CanvasTexture;
+  stoneNormal: THREE.CanvasTexture;
   woodAlbedo: THREE.CanvasTexture;
   woodBump: THREE.CanvasTexture;
+  woodNormal: THREE.CanvasTexture;
   tableAlbedo: THREE.CanvasTexture;
   tableRoughness: THREE.CanvasTexture;
   tableBump: THREE.CanvasTexture;
@@ -20,22 +25,36 @@ export interface ProceduralTextureSet {
   glassCondensationRoughness: THREE.CanvasTexture;
   conservatoryStoneAlbedo: THREE.CanvasTexture;
   conservatoryStoneBump: THREE.CanvasTexture;
+  conservatoryStoneNormal: THREE.CanvasTexture;
   conservatoryFloorAlbedo: THREE.CanvasTexture;
   conservatoryFloorBump: THREE.CanvasTexture;
+  conservatoryFloorNormal: THREE.CanvasTexture;
+  conservatoryFloorRoughness: THREE.CanvasTexture;
+  outerPavingAlbedo: THREE.CanvasTexture;
+  outerPavingNormal: THREE.CanvasTexture;
+  outerPavingRoughness: THREE.CanvasTexture;
+  metalRoughness: THREE.CanvasTexture;
+  metalNormal: THREE.CanvasTexture;
   blotterAlbedo: THREE.CanvasTexture;
   blotterNormal: THREE.CanvasTexture;
   journalOpenAlbedo: THREE.CanvasTexture;
   leadedGlassAlbedo: THREE.CanvasTexture;
   parchmentAlbedo: THREE.CanvasTexture;
+  marauderMapAlbedo: THREE.CanvasTexture;
+  chocolateFrogAlbedo: THREE.CanvasTexture;
+  bertieBeansAlbedo: THREE.CanvasTexture;
   candleGlowSprite: THREE.CanvasTexture;
   mistSprite: THREE.CanvasTexture;
   snowSprite: THREE.CanvasTexture;
   starSprite: THREE.CanvasTexture;
   birchBarkAlbedo: THREE.CanvasTexture;
   birchBarkBump: THREE.CanvasTexture;
+  birchBarkNormal: THREE.CanvasTexture;
   pineBarkAlbedo: THREE.CanvasTexture;
   pineBarkBump: THREE.CanvasTexture;
+  pineBarkNormal: THREE.CanvasTexture;
   spruceNeedlesBump: THREE.CanvasTexture;
+  spruceNeedlesNormal: THREE.CanvasTexture;
   contactShadow: THREE.CanvasTexture;
   dispose: () => void;
 }
@@ -186,7 +205,20 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     drawWrappedCircle(soilCtx, x, y, r);
     drawWrappedCircle(soilBumpCtx, x, y, r);
   }
-  const soilNormalCanvas = heightCanvasToNormalCanvas(soilBumpCanvas, 3.0);
+  const soilNormalCanvas = heightCanvasToNormalCanvas(soilBumpCanvas, 3.1);
+  // Damp soil crevices are subtly satin-moist (150..185) while dry quartz & peat flecks remain matte (225..248)
+  const [soilRoughCanvas, soilRoughCtx] = makeCanvas(512, 512);
+  const soilBumpImg = soilBumpCtx.getImageData(0, 0, 512, 512).data;
+  const soilRoughImg = soilRoughCtx.createImageData(512, 512);
+  for (let i = 0; i < soilBumpImg.length; i += 4) {
+    const h = soilBumpImg[i] / 255;
+    const rVal = Math.round(156 + h * 94);
+    soilRoughImg.data[i] = rVal;
+    soilRoughImg.data[i + 1] = rVal;
+    soilRoughImg.data[i + 2] = rVal;
+    soilRoughImg.data[i + 3] = 255;
+  }
+  soilRoughCtx.putImageData(soilRoughImg, 0, 0);
 
   // 2. Fern Frond Albedo & Crisp Vein Bump (rich midtone chlorophyll)
   const [fernCanvas, fernCtx] = makeCanvas(256, 256);
@@ -285,6 +317,9 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     );
     stoneCtx.stroke();
   }
+  const fernNormalCanvas = heightCanvasToNormalCanvas(fernBumpCanvas, 2.2);
+  const mossNormalCanvas = heightCanvasToNormalCanvas(mossBumpCanvas, 2.4);
+  const stoneNormalCanvas = heightCanvasToNormalCanvas(stoneBumpCanvas, 2.6);
 
   // 5. Driftwood Weathered Grain
   const [woodCanvas, woodCtx] = makeCanvas(256, 256);
@@ -322,6 +357,7 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     woodBumpCtx.lineTo(x + len, y + (rand() - 0.5) * 4);
     woodBumpCtx.stroke();
   }
+  const woodNormalCanvas = heightCanvasToNormalCanvas(woodBumpCanvas, 2.5);
 
   // 6. Matte Hand-Rubbed Weathered Botanical Oak & Walnut Workbench Texture
   const [tableCanvas, tableCtx] = makeCanvas(512, 512);
@@ -511,7 +547,11 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     const v = 40 + Math.floor(rand() * 80);
     archStoneCtx.fillStyle = `rgba(${v}, ${v}, ${v - 4}, 0.25)`;
     archStoneCtx.fillRect(x, y, 2 + rand() * 4, 2 + rand() * 3);
+    const bv = 90 + Math.floor(rand() * 80);
+    archStoneBumpCtx.fillStyle = `rgba(${bv}, ${bv}, ${bv}, 0.22)`;
+    archStoneBumpCtx.fillRect(x, y, 2 + rand() * 3, 2 + rand() * 3);
   }
+  const archStoneNormalCanvas = heightCanvasToNormalCanvas(archStoneBumpCanvas, 2.8);
 
   // 11. Herbology Parchment Botanical Scroll Texture
   const [parchCanvas, parchCtx] = makeCanvas(256, 256);
@@ -597,13 +637,58 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   starSprite.colorSpace = THREE.SRGBColorSpace;
   starSprite.needsUpdate = true;
 
-  // 13. Conservatory Checkerboard & Octagonal Slate Flagstone Floor
+  // 13. Conservatory Dressed Octagonal Slate & Limestone Opus Flagstone Floor
   const [floorCanvas, floorCtx] = makeCanvas(512, 512);
   const [floorBumpCanvas, floorBumpCtx] = makeCanvas(512, 512);
-  floorCtx.fillStyle = '#232622';
+  floorCtx.fillStyle = '#1b1e1a';
   floorCtx.fillRect(0, 0, 512, 512);
-  floorBumpCtx.fillStyle = '#2a2a2a';
+  floorBumpCtx.fillStyle = '#242424';
   floorBumpCtx.fillRect(0, 0, 512, 512);
+
+  const drawBeveledFlag = (
+    ctxA: CanvasRenderingContext2D,
+    ctxB: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    ch: number,
+    rCol: number,
+    gCol: number,
+    bCol: number,
+    bumpH: number,
+  ) => {
+    const drawPoly = (c: CanvasRenderingContext2D, pad: number) => {
+      const px = x + pad;
+      const py = y + pad;
+      const pw = w - pad * 2;
+      const ph = h - pad * 2;
+      const k = Math.max(0, ch - pad * 0.4);
+      c.beginPath();
+      c.moveTo(px + k, py);
+      c.lineTo(px + pw - k, py);
+      c.lineTo(px + pw, py + k);
+      c.lineTo(px + pw, py + ph - k);
+      c.lineTo(px + pw - k, py + ph);
+      c.lineTo(px + k, py + ph);
+      c.lineTo(px, py + ph - k);
+      c.lineTo(px, py + k);
+      c.closePath();
+    };
+    drawPoly(ctxA, 2.5);
+    ctxA.fillStyle = `rgb(${rCol}, ${gCol}, ${bCol})`;
+    ctxA.fill();
+    ctxA.strokeStyle = 'rgba(155, 162, 146, 0.22)';
+    ctxA.lineWidth = 2;
+    ctxA.stroke();
+
+    drawPoly(ctxB, 2.5);
+    ctxB.fillStyle = `rgb(${Math.round(bumpH * 0.78)}, ${Math.round(bumpH * 0.78)}, ${Math.round(bumpH * 0.78)})`;
+    ctxB.fill();
+    drawPoly(ctxB, 6);
+    ctxB.fillStyle = `rgb(${bumpH}, ${bumpH}, ${bumpH})`;
+    ctxB.fill();
+  };
 
   const tileCount = 4;
   const tileSize = 512 / tileCount;
@@ -612,36 +697,152 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
       const px = tx * tileSize;
       const py = ty * tileSize;
       const isAlt = (tx + ty) % 2 === 0;
-      const base = isAlt ? 48 : 66;
-      const r = base + Math.floor((rand() - 0.5) * 10);
-      const g = base + 3 + Math.floor((rand() - 0.5) * 10);
-      const b = base - 2 + Math.floor((rand() - 0.5) * 8);
-      floorCtx.fillStyle = `rgb(${r}, ${g}, ${b})`;
-      floorCtx.fillRect(px + 3, py + 3, tileSize - 6, tileSize - 6);
+      const base = isAlt ? 54 : 74;
+      const r = base + Math.floor((rand() - 0.5) * 12);
+      const g = base + 4 + Math.floor((rand() - 0.5) * 10);
+      const b = base - 1 + Math.floor((rand() - 0.5) * 9);
+      const bv = isAlt ? 166 : 196;
+      drawBeveledFlag(floorCtx, floorBumpCtx, px, py, tileSize, tileSize, 18, r, g, b, bv);
 
-      // Inner stone bevel highlight
-      floorCtx.strokeStyle = 'rgba(130, 136, 124, 0.16)';
-      floorCtx.lineWidth = 2;
-      floorCtx.strokeRect(px + 6, py + 6, tileSize - 12, tileSize - 12);
+      // Subtle stone cleavage streaks inside each slab
+      floorCtx.strokeStyle = isAlt ? 'rgba(92, 98, 92, 0.16)' : 'rgba(42, 46, 40, 0.16)';
+      floorCtx.lineWidth = 1.4;
+      floorCtx.beginPath();
+      floorCtx.moveTo(px + 18 + rand() * 20, py + 24 + rand() * 30);
+      floorCtx.quadraticCurveTo(
+        px + tileSize * 0.5,
+        py + tileSize * (0.35 + rand() * 0.3),
+        px + tileSize - 18 - rand() * 18,
+        py + tileSize - 24 - rand() * 26,
+      );
+      floorCtx.stroke();
 
-      const bv = isAlt ? 150 : 185;
-      floorBumpCtx.fillStyle = `rgb(${bv}, ${bv}, ${bv})`;
-      floorBumpCtx.fillRect(px + 3, py + 3, tileSize - 6, tileSize - 6);
+      // Corner diamond cabochon stone inlays at tile intersections (wrapped seamlessly)
+      const cx = px;
+      const cy = py;
+      for (const ox of cx === 0 ? [0, 512] : [cx]) {
+        for (const oy of cy === 0 ? [0, 512] : [cy]) {
+          floorCtx.save();
+          floorCtx.translate(ox, oy);
+          floorCtx.rotate(Math.PI / 4);
+          floorCtx.fillStyle = (tx + ty) % 2 === 0 ? '#78684c' : '#353e38';
+          floorCtx.fillRect(-12, -12, 24, 24);
+          floorCtx.strokeStyle = 'rgba(20, 22, 18, 0.65)';
+          floorCtx.lineWidth = 2;
+          floorCtx.strokeRect(-12, -12, 24, 24);
+          floorCtx.restore();
 
-      // Subtle moss growing in flagstone mortar seams
-      if (rand() < 0.6) {
-        floorCtx.fillStyle = 'rgba(48, 74, 38, 0.48)';
-        floorCtx.fillRect(px + rand() * 30, py, 24 + rand() * 50, 4);
+          floorBumpCtx.save();
+          floorBumpCtx.translate(ox, oy);
+          floorBumpCtx.rotate(Math.PI / 4);
+          floorBumpCtx.fillStyle = '#c8c8c8';
+          floorBumpCtx.fillRect(-11, -11, 22, 22);
+          floorBumpCtx.restore();
+        }
+      }
+
+      // Moss & mineral dampness along mortar joints
+      if (rand() < 0.72) {
+        floorCtx.fillStyle = 'rgba(44, 68, 36, 0.52)';
+        floorCtx.fillRect(px + rand() * 34, py - 2, 26 + rand() * 48, 5);
       }
     }
   }
-  for (let i = 0; i < 2400; i++) {
+  for (let i = 0; i < 3200; i++) {
     const x = rand() * 512;
     const y = rand() * 512;
-    const v = 35 + Math.floor(rand() * 65);
-    floorCtx.fillStyle = `rgba(${v}, ${v + 2}, ${v - 2}, 0.24)`;
+    const v = 34 + Math.floor(rand() * 72);
+    floorCtx.fillStyle = `rgba(${v}, ${v + 3}, ${v - 1}, 0.24)`;
     floorCtx.fillRect(x, y, 2 + rand() * 5, 2 + rand() * 4);
+    const fb = 112 + Math.floor(rand() * 82);
+    floorBumpCtx.fillStyle = `rgba(${fb}, ${fb}, ${fb}, 0.22)`;
+    floorBumpCtx.fillRect(x, y, 2 + rand() * 4, 2 + rand() * 3);
   }
+  const floorNormalCanvas = heightCanvasToNormalCanvas(floorBumpCanvas, 2.9);
+  const [floorRoughCanvas, floorRoughCtx] = makeCanvas(512, 512);
+  const floorBumpData = floorBumpCtx.getImageData(0, 0, 512, 512).data;
+  const floorRoughImg = floorRoughCtx.createImageData(512, 512);
+  for (let i = 0; i < floorBumpData.length; i += 4) {
+    const h = floorBumpData[i] / 255;
+    const rv = Math.round(246 - h * 92);
+    floorRoughImg.data[i] = rv;
+    floorRoughImg.data[i + 1] = rv;
+    floorRoughImg.data[i + 2] = rv;
+    floorRoughImg.data[i + 3] = 255;
+  }
+  floorRoughCtx.putImageData(floorRoughImg, 0, 0);
+
+  // 13b. Weathered Outdoor Yorkstone & Granite Cobble Paving Texture Set
+  const [outPaveCanvas, outPaveCtx] = makeCanvas(512, 512);
+  const [outPaveBumpCanvas, outPaveBumpCtx] = makeCanvas(512, 512);
+  outPaveCtx.fillStyle = '#252925';
+  outPaveCtx.fillRect(0, 0, 512, 512);
+  outPaveBumpCtx.fillStyle = '#202020';
+  outPaveBumpCtx.fillRect(0, 0, 512, 512);
+
+  const paveRows = 6;
+  const paveRowH = 512 / paveRows;
+  for (let r = 0; r < paveRows; r++) {
+    const cols = 4 + (r % 2);
+    const colW = 512 / cols;
+    const stagger = (r % 2) * (colW * 0.48);
+    for (let c = -1; c <= cols; c++) {
+      const sx = c * colW + stagger;
+      const sy = r * paveRowH;
+      const tone = 82 + Math.floor((rand() - 0.5) * 28);
+      const warm = Math.floor((rand() - 0.35) * 12);
+      const sr = Math.min(130, Math.max(54, tone + warm));
+      const sg = Math.min(132, Math.max(56, tone + 2));
+      const sb = Math.min(134, Math.max(54, tone - Math.floor(warm * 0.4)));
+      const bh = 165 + Math.floor(rand() * 58);
+
+      outPaveCtx.fillStyle = `rgb(${sr}, ${sg}, ${sb})`;
+      outPaveCtx.fillRect(sx + 3.5, sy + 3.5, colW - 7, paveRowH - 7);
+      outPaveCtx.strokeStyle = 'rgba(182, 194, 200, 0.22)';
+      outPaveCtx.lineWidth = 2;
+      outPaveCtx.strokeRect(sx + 5.5, sy + 5.5, colW - 11, paveRowH - 11);
+
+      outPaveBumpCtx.fillStyle = `rgb(${Math.round(bh * 0.72)}, ${Math.round(bh * 0.72)}, ${Math.round(bh * 0.72)})`;
+      outPaveBumpCtx.fillRect(sx + 3.5, sy + 3.5, colW - 7, paveRowH - 7);
+      outPaveBumpCtx.fillStyle = `rgb(${bh}, ${bh}, ${bh})`;
+      outPaveBumpCtx.fillRect(sx + 8, sy + 8, colW - 16, paveRowH - 16);
+
+      // Subtle lichen & frost-rimmed seam flecks
+      if (rand() < 0.55) {
+        outPaveCtx.fillStyle = 'rgba(168, 188, 198, 0.28)';
+        outPaveCtx.fillRect(sx + 6 + rand() * 20, sy + 2, 18 + rand() * 28, 4);
+      }
+      if (rand() < 0.45) {
+        outPaveCtx.fillStyle = 'rgba(64, 86, 52, 0.42)';
+        outPaveCtx.beginPath();
+        outPaveCtx.arc(sx + 16 + rand() * (colW - 32), sy + 14 + rand() * (paveRowH - 28), 5 + rand() * 9, 0, Math.PI * 2);
+        outPaveCtx.fill();
+      }
+    }
+  }
+  for (let i = 0; i < 3600; i++) {
+    const x = rand() * 512;
+    const y = rand() * 512;
+    const v = 50 + Math.floor(rand() * 95);
+    outPaveCtx.fillStyle = `rgba(${v}, ${v + 2}, ${v + 4}, 0.22)`;
+    outPaveCtx.fillRect(x, y, 2 + rand() * 4, 2 + rand() * 4);
+    const bv = 110 + Math.floor(rand() * 90);
+    outPaveBumpCtx.fillStyle = `rgba(${bv}, ${bv}, ${bv}, 0.22)`;
+    outPaveBumpCtx.fillRect(x, y, 2 + rand() * 3, 2 + rand() * 3);
+  }
+  const outPaveNormalCanvas = heightCanvasToNormalCanvas(outPaveBumpCanvas, 3.1);
+  const [outPaveRoughCanvas, outPaveRoughCtx] = makeCanvas(512, 512);
+  const outPaveBumpData = outPaveBumpCtx.getImageData(0, 0, 512, 512).data;
+  const outPaveRoughImg = outPaveRoughCtx.createImageData(512, 512);
+  for (let i = 0; i < outPaveBumpData.length; i += 4) {
+    const h = outPaveBumpData[i] / 255;
+    const rv = Math.round(244 - h * 95);
+    outPaveRoughImg.data[i] = rv;
+    outPaveRoughImg.data[i + 1] = rv;
+    outPaveRoughImg.data[i + 2] = rv;
+    outPaveRoughImg.data[i + 3] = 255;
+  }
+  outPaveRoughCtx.putImageData(outPaveRoughImg, 0, 0);
 
   // 14. Matte Forest-Green Bridle Leather Botanist Desk Blotter with Brass-Leaf Border
   const [blotterCanvas, blotterCtx] = makeCanvas(512, 512);
@@ -824,18 +1025,156 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     spruceBumpCtx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
     spruceBumpCtx.stroke();
   }
+  const birchNormalCanvas = heightCanvasToNormalCanvas(birchBumpCanvas, 2.1);
+  const pineNormalCanvas = heightCanvasToNormalCanvas(pineBumpCanvas, 3.0);
+  const spruceNormalCanvas = heightCanvasToNormalCanvas(spruceBumpCanvas, 2.4);
+
+  // 20. Brushed Antique Brass & Oxidized Bronze Patina Roughness + Micro-Normal Map
+  const [metalRoughCanvas, metalRoughCtx] = makeCanvas(256, 256);
+  const [metalHeightCanvas, metalHeightCtx] = makeCanvas(256, 256);
+  metalRoughCtx.fillStyle = '#5c5c5c';
+  metalRoughCtx.fillRect(0, 0, 256, 256);
+  metalHeightCtx.fillStyle = '#808080';
+  metalHeightCtx.fillRect(0, 0, 256, 256);
+  for (let y = 0; y < 256; y++) {
+    const streak = 72 + Math.floor((rand() - 0.5) * 44);
+    metalRoughCtx.fillStyle = `rgba(${streak}, ${streak}, ${streak}, 0.55)`;
+    metalRoughCtx.fillRect(0, y, 256, 1);
+    const hv = 114 + Math.floor((rand() - 0.5) * 32);
+    metalHeightCtx.fillStyle = `rgb(${hv}, ${hv}, ${hv})`;
+    metalHeightCtx.fillRect(0, y, 256, 1);
+  }
+  for (let i = 0; i < 160; i++) {
+    const px = rand() * 256;
+    const py = rand() * 256;
+    const pr = 4 + rand() * 14;
+    const pv = rand() < 0.6 ? 132 + Math.floor(rand() * 55) : 52 + Math.floor(rand() * 24);
+    metalRoughCtx.fillStyle = `rgba(${pv}, ${pv}, ${pv}, 0.24)`;
+    metalRoughCtx.beginPath();
+    metalRoughCtx.arc(px, py, pr, 0, Math.PI * 2);
+    metalRoughCtx.fill();
+  }
+  const metalNormalCanvas = heightCanvasToNormalCanvas(metalHeightCanvas, 1.35);
+
+  // 21. Enchanted Marauder-Style Folded Hogwarts Architectural Map Parchment
+  const [mapCanvas, mapCtx] = makeCanvas(512, 512);
+  mapCtx.fillStyle = '#decb9e';
+  mapCtx.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 2400; i++) {
+    const mx = rand() * 512;
+    const my = rand() * 512;
+    mapCtx.fillStyle = rand() < 0.5 ? 'rgba(130, 96, 54, 0.08)' : 'rgba(255, 248, 224, 0.08)';
+    mapCtx.fillRect(mx, my, 2 + rand() * 6, 2 + rand() * 4);
+  }
+  // Vertical panel fold crease shading (left/center/right panels)
+  [170, 342].forEach((fx) => {
+    const fg = mapCtx.createLinearGradient(fx - 14, 0, fx + 14, 0);
+    fg.addColorStop(0, 'rgba(72, 46, 24, 0.0)');
+    fg.addColorStop(0.5, 'rgba(72, 46, 24, 0.34)');
+    fg.addColorStop(1, 'rgba(72, 46, 24, 0.0)');
+    mapCtx.fillStyle = fg;
+    mapCtx.fillRect(fx - 14, 0, 28, 512);
+  });
+  // Double crimson/sepia border & corridor chambers
+  mapCtx.strokeStyle = 'rgba(104, 34, 24, 0.85)';
+  mapCtx.lineWidth = 3;
+  mapCtx.strokeRect(18, 18, 476, 476);
+  mapCtx.lineWidth = 1.2;
+  mapCtx.strokeRect(26, 26, 460, 460);
+
+  mapCtx.strokeStyle = 'rgba(78, 42, 24, 0.78)';
+  mapCtx.lineWidth = 2;
+  const mapBoxes: [number, number, number, number][] = [
+    [52, 62, 92, 118],
+    [192, 54, 128, 86],
+    [358, 68, 102, 112],
+    [48, 212, 104, 134],
+    [186, 178, 140, 156],
+    [362, 216, 98, 124],
+    [56, 376, 96, 86],
+    [194, 366, 124, 96],
+    [356, 372, 104, 88],
+  ];
+  mapBoxes.forEach(([bx, by, bw, bh]) => {
+    mapCtx.strokeRect(bx, by, bw, bh);
+    mapCtx.strokeRect(bx + 10, by + 10, bw - 20, bh - 20);
+  });
+  // Secret corridor paths & inked compass rose
+  mapCtx.beginPath();
+  mapCtx.moveTo(144, 120);
+  mapCtx.lineTo(192, 120);
+  mapCtx.moveTo(320, 100);
+  mapCtx.lineTo(358, 100);
+  mapCtx.moveTo(256, 140);
+  mapCtx.lineTo(256, 178);
+  mapCtx.moveTo(152, 275);
+  mapCtx.lineTo(186, 275);
+  mapCtx.moveTo(326, 275);
+  mapCtx.lineTo(362, 275);
+  mapCtx.stroke();
+  // Banner scroll cartouche & tiny inked footsteps
+  mapCtx.fillStyle = '#cfaf74';
+  mapCtx.fillRect(188, 238, 136, 34);
+  mapCtx.strokeRect(188, 238, 136, 34);
+  mapCtx.fillStyle = 'rgba(92, 22, 18, 0.85)';
+  for (let step = 0; step < 9; step++) {
+    const sx = 92 + step * 16;
+    const sy = 200 + (step % 2 === 0 ? -4 : 4);
+    mapCtx.beginPath();
+    mapCtx.ellipse(sx, sy, 3.2, 1.8, 0.25, 0, Math.PI * 2);
+    mapCtx.fill();
+  }
+
+  // 22. Royal Indigo & Gold Foil Chocolate Frog Pentagon Lid Texture
+  const [frogCanvas, frogCtx] = makeCanvas(256, 256);
+  frogCtx.fillStyle = '#251a4e';
+  frogCtx.fillRect(0, 0, 256, 256);
+  frogCtx.strokeStyle = '#dfb556';
+  frogCtx.lineWidth = 5;
+  frogCtx.strokeRect(14, 14, 228, 228);
+  frogCtx.lineWidth = 2;
+  frogCtx.strokeRect(24, 24, 208, 208);
+  frogCtx.beginPath();
+  frogCtx.arc(128, 128, 66, 0, Math.PI * 2);
+  frogCtx.stroke();
+  frogCtx.fillStyle = '#dfb556';
+  for (let s = 0; s < 12; s++) {
+    const a = (s / 12) * Math.PI * 2;
+    frogCtx.beginPath();
+    frogCtx.arc(128 + Math.cos(a) * 86, 128 + Math.sin(a) * 86, 3.5, 0, Math.PI * 2);
+    frogCtx.fill();
+  }
+
+  // 23. Bertie Bott's Every Flavour Beans Crimson & Cream Candy Stripe Texture
+  const [beansCanvas, beansCtx] = makeCanvas(256, 256);
+  beansCtx.fillStyle = '#f2e6ca';
+  beansCtx.fillRect(0, 0, 256, 256);
+  beansCtx.fillStyle = '#8b1b22';
+  for (let x = 0; x < 256; x += 32) {
+    beansCtx.fillRect(x, 0, 16, 256);
+  }
+  beansCtx.fillStyle = '#f2e6ca';
+  beansCtx.fillRect(36, 72, 184, 112);
+  beansCtx.strokeStyle = '#c89b3c';
+  beansCtx.lineWidth = 5;
+  beansCtx.strokeRect(36, 72, 184, 112);
 
   const soilAlbedo = configureTexture(soilCanvas, true, anisotropy, 4.5);
   const soilBump = configureTexture(soilBumpCanvas, false, anisotropy, 4.5);
   const soilNormal = configureTexture(soilNormalCanvas, false, anisotropy, 4.5);
+  const soilRoughness = configureTexture(soilRoughCanvas, false, anisotropy, 4.5);
   const fernAlbedo = configureTexture(fernCanvas, true, anisotropy, 1);
   const fernBump = configureTexture(fernBumpCanvas, false, anisotropy, 1);
+  const fernNormal = configureTexture(fernNormalCanvas, false, anisotropy, 1);
   const mossAlbedo = configureTexture(mossCanvas, true, anisotropy, 2);
   const mossBump = configureTexture(mossBumpCanvas, false, anisotropy, 2);
+  const mossNormal = configureTexture(mossNormalCanvas, false, anisotropy, 2);
   const stoneAlbedo = configureTexture(stoneCanvas, true, anisotropy, 2);
   const stoneBump = configureTexture(stoneBumpCanvas, false, anisotropy, 2);
+  const stoneNormal = configureTexture(stoneNormalCanvas, false, anisotropy, 2);
   const woodAlbedo = configureTexture(woodCanvas, true, anisotropy, 2);
   const woodBump = configureTexture(woodBumpCanvas, false, anisotropy, 2);
+  const woodNormal = configureTexture(woodNormalCanvas, false, anisotropy, 2);
   const tableAlbedo = configureTexture(tableCanvas, true, anisotropy, 3.0, 2.2);
   const tableRoughness = configureTexture(tableRoughCanvas, false, anisotropy, 3.0, 2.2);
   const tableBump = configureTexture(tableBumpCanvas, false, anisotropy, 3.0, 2.2);
@@ -844,31 +1183,50 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   const glassCondensationRoughness = configureTexture(condRoughCanvas, false, anisotropy, 2, 1);
   const conservatoryStoneAlbedo = configureTexture(archStoneCanvas, true, anisotropy, 4, 2);
   const conservatoryStoneBump = configureTexture(archStoneBumpCanvas, false, anisotropy, 4, 2);
+  const conservatoryStoneNormal = configureTexture(archStoneNormalCanvas, false, anisotropy, 4, 2);
   const conservatoryFloorAlbedo = configureTexture(floorCanvas, true, anisotropy, 8, 8);
   const conservatoryFloorBump = configureTexture(floorBumpCanvas, false, anisotropy, 8, 8);
+  const conservatoryFloorNormal = configureTexture(floorNormalCanvas, false, anisotropy, 8, 8);
+  const conservatoryFloorRoughness = configureTexture(floorRoughCanvas, false, anisotropy, 8, 8);
+  const outerPavingAlbedo = configureTexture(outPaveCanvas, true, anisotropy, 1, 1);
+  const outerPavingNormal = configureTexture(outPaveNormalCanvas, false, anisotropy, 1, 1);
+  const outerPavingRoughness = configureTexture(outPaveRoughCanvas, false, anisotropy, 1, 1);
+  const metalRoughness = configureTexture(metalRoughCanvas, false, anisotropy, 3, 3);
+  const metalNormal = configureTexture(metalNormalCanvas, false, anisotropy, 3, 3);
   const blotterAlbedo = configureTexture(blotterCanvas, true, anisotropy, 1, 1);
   const blotterNormal = configureTexture(blotterNormalCanvas, false, anisotropy, 1, 1);
   const journalOpenAlbedo = configureTexture(journalCanvas, true, anisotropy, 1, 1);
   const leadedGlassAlbedo = configureTexture(leadedCanvas, true, anisotropy, 12, 1);
   const parchmentAlbedo = configureTexture(parchCanvas, true, anisotropy, 1, 1);
+  const marauderMapAlbedo = configureTexture(mapCanvas, true, anisotropy, 1, 1);
+  const chocolateFrogAlbedo = configureTexture(frogCanvas, true, anisotropy, 1, 1);
+  const bertieBeansAlbedo = configureTexture(beansCanvas, true, anisotropy, 1, 1);
   const birchBarkAlbedo = configureTexture(birchCanvas, true, anisotropy, 1, 3);
   const birchBarkBump = configureTexture(birchBumpCanvas, false, anisotropy, 1, 3);
+  const birchBarkNormal = configureTexture(birchNormalCanvas, false, anisotropy, 1, 3);
   const pineBarkAlbedo = configureTexture(pineCanvas, true, anisotropy, 1, 3);
   const pineBarkBump = configureTexture(pineBumpCanvas, false, anisotropy, 1, 3);
+  const pineBarkNormal = configureTexture(pineNormalCanvas, false, anisotropy, 1, 3);
   const spruceNeedlesBump = configureTexture(spruceBumpCanvas, false, anisotropy, 2, 2);
+  const spruceNeedlesNormal = configureTexture(spruceNormalCanvas, false, anisotropy, 2, 2);
 
   return {
     soilAlbedo,
     soilBump,
     soilNormal,
+    soilRoughness,
     fernAlbedo,
     fernBump,
+    fernNormal,
     mossAlbedo,
     mossBump,
+    mossNormal,
     stoneAlbedo,
     stoneBump,
+    stoneNormal,
     woodAlbedo,
     woodBump,
+    woodNormal,
     tableAlbedo,
     tableRoughness,
     tableBump,
@@ -877,35 +1235,54 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     glassCondensationRoughness,
     conservatoryStoneAlbedo,
     conservatoryStoneBump,
+    conservatoryStoneNormal,
     conservatoryFloorAlbedo,
     conservatoryFloorBump,
+    conservatoryFloorNormal,
+    conservatoryFloorRoughness,
+    outerPavingAlbedo,
+    outerPavingNormal,
+    outerPavingRoughness,
+    metalRoughness,
+    metalNormal,
     blotterAlbedo,
     blotterNormal,
     journalOpenAlbedo,
     leadedGlassAlbedo,
     parchmentAlbedo,
+    marauderMapAlbedo,
+    chocolateFrogAlbedo,
+    bertieBeansAlbedo,
     candleGlowSprite,
     mistSprite,
     snowSprite,
     starSprite,
     birchBarkAlbedo,
     birchBarkBump,
+    birchBarkNormal,
     pineBarkAlbedo,
     pineBarkBump,
+    pineBarkNormal,
     spruceNeedlesBump,
+    spruceNeedlesNormal,
     contactShadow,
     dispose: () => {
       soilAlbedo.dispose();
       soilBump.dispose();
       soilNormal.dispose();
+      soilRoughness.dispose();
       fernAlbedo.dispose();
       fernBump.dispose();
+      fernNormal.dispose();
       mossAlbedo.dispose();
       mossBump.dispose();
+      mossNormal.dispose();
       stoneAlbedo.dispose();
       stoneBump.dispose();
+      stoneNormal.dispose();
       woodAlbedo.dispose();
       woodBump.dispose();
+      woodNormal.dispose();
       tableAlbedo.dispose();
       tableRoughness.dispose();
       tableBump.dispose();
@@ -914,22 +1291,36 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
       glassCondensationRoughness.dispose();
       conservatoryStoneAlbedo.dispose();
       conservatoryStoneBump.dispose();
+      conservatoryStoneNormal.dispose();
       conservatoryFloorAlbedo.dispose();
       conservatoryFloorBump.dispose();
+      conservatoryFloorNormal.dispose();
+      conservatoryFloorRoughness.dispose();
+      outerPavingAlbedo.dispose();
+      outerPavingNormal.dispose();
+      outerPavingRoughness.dispose();
+      metalRoughness.dispose();
+      metalNormal.dispose();
       blotterAlbedo.dispose();
       blotterNormal.dispose();
       journalOpenAlbedo.dispose();
       leadedGlassAlbedo.dispose();
       parchmentAlbedo.dispose();
+      marauderMapAlbedo.dispose();
+      chocolateFrogAlbedo.dispose();
+      bertieBeansAlbedo.dispose();
       candleGlowSprite.dispose();
       mistSprite.dispose();
       snowSprite.dispose();
       starSprite.dispose();
       birchBarkAlbedo.dispose();
       birchBarkBump.dispose();
+      birchBarkNormal.dispose();
       pineBarkAlbedo.dispose();
       pineBarkBump.dispose();
+      pineBarkNormal.dispose();
       spruceNeedlesBump.dispose();
+      spruceNeedlesNormal.dispose();
       contactShadow.dispose();
     },
   };

@@ -4,10 +4,10 @@ import type { SpecimenData } from '../types/terrarium';
 import type { ProceduralTextureSet } from './textures';
 
 export interface SpecimenMaterialLibrary {
-  fernFrondMat: THREE.MeshStandardMaterial;
+  fernFrondMat: THREE.MeshPhysicalMaterial;
   fernStemMat: THREE.MeshStandardMaterial;
   crownMat: THREE.MeshStandardMaterial;
-  mossMat: THREE.MeshStandardMaterial;
+  mossMat: THREE.MeshPhysicalMaterial;
   sporeMat: THREE.MeshStandardMaterial;
   stoneMat: THREE.MeshStandardMaterial;
   woodMat: THREE.MeshStandardMaterial;
@@ -47,66 +47,74 @@ export function createSpecimenMaterialLibrary(textures: ProceduralTextureSet): S
     uSway: { value: 1 },
   };
 
-  const fernFrondMat = new THREE.MeshStandardMaterial({
+  const fernFrondMat = new THREE.MeshPhysicalMaterial({
     map: textures.fernAlbedo,
-    bumpMap: textures.fernBump,
-    bumpScale: 0.012,
+    normalMap: textures.fernNormal,
+    normalScale: new THREE.Vector2(0.9, 0.9),
     vertexColors: true,
     roughness: 0.42,
-    metalness: 0.03,
-    envMapIntensity: 0.42,
+    metalness: 0.02,
+    clearcoat: 0.28,
+    clearcoatRoughness: 0.42,
+    sheen: 0.32,
+    sheenRoughness: 0.72,
+    sheenColor: new THREE.Color('#a6cf7c'),
+    envMapIntensity: 0.48,
     side: THREE.DoubleSide,
   });
   applySwayShader(fernFrondMat, swayUniforms);
 
   const fernStemMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.58,
-    metalness: 0.04,
-    envMapIntensity: 0.4,
+    roughness: 0.56,
+    metalness: 0.03,
+    envMapIntensity: 0.42,
   });
   applySwayShader(fernStemMat, swayUniforms);
 
   const crownMat = new THREE.MeshStandardMaterial({
-    bumpMap: textures.woodBump,
-    bumpScale: 0.016,
+    normalMap: textures.woodNormal,
+    normalScale: new THREE.Vector2(0.8, 0.8),
     vertexColors: true,
     roughness: 0.9,
     metalness: 0.02,
     envMapIntensity: 0.35,
   });
 
-  const mossMat = new THREE.MeshStandardMaterial({
+  const mossMat = new THREE.MeshPhysicalMaterial({
     map: textures.mossAlbedo,
-    bumpMap: textures.mossBump,
-    bumpScale: 0.03,
+    normalMap: textures.mossNormal,
+    normalScale: new THREE.Vector2(1.1, 1.1),
     vertexColors: true,
-    roughness: 0.94,
+    roughness: 0.93,
     metalness: 0.0,
-    envMapIntensity: 0.32,
+    sheen: 0.82,
+    sheenRoughness: 0.84,
+    sheenColor: new THREE.Color('#a4cb6a'),
+    envMapIntensity: 0.36,
   });
 
   const sporeMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.34,
-    metalness: 0.1,
-    envMapIntensity: 0.75,
+    roughness: 0.32,
+    metalness: 0.08,
+    envMapIntensity: 0.8,
   });
 
   const stoneMat = new THREE.MeshStandardMaterial({
     map: textures.stoneAlbedo,
-    bumpMap: textures.stoneBump,
-    bumpScale: 0.024,
+    normalMap: textures.stoneNormal,
+    normalScale: new THREE.Vector2(1.05, 1.05),
     vertexColors: true,
     roughness: 0.72,
-    metalness: 0.06,
-    envMapIntensity: 0.45,
+    metalness: 0.05,
+    envMapIntensity: 0.48,
   });
 
   const woodMat = new THREE.MeshStandardMaterial({
     map: textures.woodAlbedo,
-    bumpMap: textures.woodBump,
-    bumpScale: 0.028,
+    normalMap: textures.woodNormal,
+    normalScale: new THREE.Vector2(1.15, 1.15),
     vertexColors: true,
     roughness: 0.84,
     metalness: 0.02,
@@ -133,13 +141,13 @@ export function createSpecimenMaterialLibrary(textures: ProceduralTextureSet): S
     wetRough: number;
     darken: number;
   }> = [
-    { mat: fernFrondMat, dryRough: 0.42, wetRough: 0.15, darken: 0.86 },
-    { mat: fernStemMat, dryRough: 0.58, wetRough: 0.22, darken: 0.82 },
-    { mat: crownMat, dryRough: 0.9, wetRough: 0.6, darken: 0.72 },
-    { mat: mossMat, dryRough: 0.94, wetRough: 0.45, darken: 0.8 },
-    { mat: sporeMat, dryRough: 0.34, wetRough: 0.15, darken: 0.88 },
-    { mat: stoneMat, dryRough: 0.72, wetRough: 0.18, darken: 0.65 },
-    { mat: woodMat, dryRough: 0.84, wetRough: 0.32, darken: 0.64 },
+    { mat: fernFrondMat, dryRough: 0.42, wetRough: 0.14, darken: 0.86 },
+    { mat: fernStemMat, dryRough: 0.56, wetRough: 0.2, darken: 0.82 },
+    { mat: crownMat, dryRough: 0.9, wetRough: 0.58, darken: 0.72 },
+    { mat: mossMat, dryRough: 0.93, wetRough: 0.42, darken: 0.8 },
+    { mat: sporeMat, dryRough: 0.32, wetRough: 0.14, darken: 0.88 },
+    { mat: stoneMat, dryRough: 0.72, wetRough: 0.16, darken: 0.65 },
+    { mat: woodMat, dryRough: 0.84, wetRough: 0.3, darken: 0.64 },
   ];
 
   let lastWet = -1;
@@ -168,8 +176,10 @@ export function createSpecimenMaterialLibrary(textures: ProceduralTextureSet): S
           const mul = THREE.MathUtils.lerp(1.0, e.darken, w);
           e.mat.color.copy(_cWhite).multiplyScalar(mul);
         }
-        fernFrondMat.envMapIntensity = THREE.MathUtils.lerp(0.42, 0.78, w);
-        stoneMat.envMapIntensity = THREE.MathUtils.lerp(0.45, 0.85, w);
+        fernFrondMat.clearcoat = THREE.MathUtils.lerp(0.28, 0.8, w);
+        fernFrondMat.clearcoatRoughness = THREE.MathUtils.lerp(0.42, 0.12, w);
+        fernFrondMat.envMapIntensity = THREE.MathUtils.lerp(0.48, 0.86, w);
+        stoneMat.envMapIntensity = THREE.MathUtils.lerp(0.48, 0.9, w);
       }
     },
     dispose: () => {

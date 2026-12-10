@@ -65,6 +65,8 @@ interface ControlDockProps {
   onSpritzMist: () => void;
   cameraPreset: CameraPreset;
   onCameraPreset: (preset: CameraPreset) => void;
+  zoomLevel: number;
+  onZoomChange: (normalizedZoom: number) => void;
   glassVisible: boolean;
   onToggleGlass: () => void;
   onSnapshot: () => void;
@@ -150,6 +152,8 @@ export const ControlDock: React.FC<ControlDockProps> = ({
   onSpritzMist,
   cameraPreset,
   onCameraPreset,
+  zoomLevel,
+  onZoomChange,
   glassVisible,
   onToggleGlass,
   onSnapshot,
@@ -539,36 +543,57 @@ export const ControlDock: React.FC<ControlDockProps> = ({
           )}
 
           {activeTab === 'view' && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-white/6 bg-[#090c0a] px-3 py-2.5">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="mr-1.5 text-xs text-[#9ca797]">Camera Angle:</span>
-                {(
-                  [
-                    { id: 'showcase', label: 'Conservatory' },
-                    { id: 'inside', label: 'Step Inside' },
-                    { id: 'canopy', label: 'Top Canopy' },
-                    { id: 'macro', label: 'Macro Close' },
-                    { id: 'side', label: 'Profile' },
-                    { id: 'grounds', label: 'Grounds' },
-                  ] as { id: CameraPreset; label: string }[]
-                ).map((cam) => (
-                  <button
-                    key={cam.id}
-                    type="button"
-                    onClick={() => onCameraPreset(cam.id)}
-                    className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#c5a25d] ${
-                      cameraPreset === cam.id
-                        ? 'bg-[#23382b] text-[#f4f2ea]'
-                        : 'bg-[#151b17] text-[#9aa89b] hover:text-white'
-                    }`}
-                  >
-                    {cam.label}
-                  </button>
-                ))}
+            <div className="flex flex-col gap-2.5 rounded-lg border border-white/6 bg-[#090c0a] px-3 py-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="mr-1 text-xs text-[#9ca797]">Camera Angle:</span>
+                  {(
+                    [
+                      { id: 'showcase', label: 'Conservatory' },
+                      { id: 'inside', label: 'Step Inside' },
+                      { id: 'canopy', label: 'Top Canopy' },
+                      { id: 'macro', label: 'Macro Close' },
+                      { id: 'side', label: 'Profile' },
+                      { id: 'grounds', label: 'Grounds' },
+                    ] as { id: CameraPreset; label: string }[]
+                  ).map((cam) => (
+                    <button
+                      key={cam.id}
+                      type="button"
+                      onClick={() => onCameraPreset(cam.id)}
+                      className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#c5a25d] ${
+                        cameraPreset === cam.id
+                          ? 'bg-[#23382b] text-[#f4f2ea]'
+                          : 'bg-[#151b17] text-[#9aa89b] hover:text-white'
+                      }`}
+                    >
+                      {cam.label}
+                    </button>
+                  ))}
+                </div>
+                <span className="text-[11px] text-[#7e8c7f]">
+                  Drag orbit · Right-drag or WASD pan · Scroll or +/- zoom · 0 reset
+                </span>
               </div>
-              <span className="text-xs text-[#7e8c7f]">
-                V to step inside · Scroll to zoom wide · F for fullscreen
-              </span>
+
+              <div className="flex flex-wrap items-center gap-3 border-t border-white/6 pt-2 text-xs">
+                <span className="text-[11px] font-medium text-[#9ca797]">Zoom Distance</span>
+                <span className="text-[11px] text-[#7c8a7d]">Wide Valley</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  value={zoomLevel}
+                  onChange={(e) => onZoomChange(parseFloat(e.target.value))}
+                  aria-label="Camera Zoom Level"
+                  className="studio-slider min-w-[140px] flex-1"
+                />
+                <span className="text-[11px] text-[#7c8a7d]">Ultra Macro</span>
+                <span className="font-mono-tabular w-12 text-right text-[11px] text-[#d8caa4]">
+                  {zoomLevel > 0.72 ? 'Macro' : zoomLevel > 0.44 ? 'Inside' : zoomLevel > 0.16 ? 'Studio' : 'Valley'}
+                </span>
+              </div>
             </div>
           )}
 
