@@ -1,21 +1,23 @@
 import * as THREE from 'three';
+import type { VisualSettings } from '../types/terrarium';
 import { groundHeightAt, VESSEL_INNER_RADIUS } from './terrain';
 import type { ProceduralTextureSet } from './textures';
 
 export interface AtmosphereController {
-  updateLighting: (timeOfDay: number) => void;
-  updateEffects: (dt: number, elapsed: number, mist: number, rain: number) => void;
+  updateLighting: (timeOfDay: number) => number;
+  updateEffects: (
+    dt: number,
+    elapsed: number,
+    mist: number,
+    rain: number,
+    windPhase: number,
+    windSway: number,
+  ) => void;
+  setVisualSettings: (settings: VisualSettings) => void;
+  setPixelRatio: (pixelRatio: number) => void;
   setSoundEnabled: (enabled: boolean, rainIntensity: number) => void;
+  playMistSpritz: () => void;
   dispose: () => void;
-}
-
-interface MistParticle {
-  x: number;
-  y: number;
-  z: number;
-  vx: number;
-  vz: number;
-  phase: number;
 }
 
 interface RainDrop {
@@ -35,17 +37,21 @@ interface Ripple {
 }
 
 const KEYFRAMES = [
-  { h: 0, skyTop: '#0b101d', horizon: '#121928', sun: '#7d98d6', sunInt: 0.45, hemiSky: '#3b4e7c', hemiGround: '#141916', hemiInt: 0.42, glowInt: 1.45, beam: 0.04 },
-  { h: 5.5, skyTop: '#1f233a', horizon: '#453445', sun: '#ff9666', sunInt: 1.05, hemiSky: '#7d7398', hemiGround: '#241e1a', hemiInt: 0.55, glowInt: 0.7, beam: 0.22 },
-  { h: 7.5, skyTop: '#3e6282', horizon: '#c8a78c', sun: '#ffd39d', sunInt: 2.25, hemiSky: '#a8cbe8', hemiGround: '#3d3328', hemiInt: 0.72, glowInt: 0.1, beam: 0.34 },
-  { h: 12.5, skyTop: '#4e7898', horizon: '#bfc9c4', sun: '#fff8ec', sunInt: 2.85, hemiSky: '#c7e2f5', hemiGround: '#4a4337', hemiInt: 0.85, glowInt: 0.0, beam: 0.14 },
-  { h: 17.5, skyTop: '#3d5170', horizon: '#c48f68', sun: '#ffa858', sunInt: 2.45, hemiSky: '#9fb4d4', hemiGround: '#3d2f24', hemiInt: 0.68, glowInt: 0.25, beam: 0.38 },
-  { h: 19.75, skyTop: '#182138', horizon: '#413954', sun: '#8ea4df', sunInt: 0.75, hemiSky: '#586c9c', hemiGround: '#1c1f1c', hemiInt: 0.48, glowInt: 1.1, beam: 0.06 },
-  { h: 24, skyTop: '#0b101d', horizon: '#121928', sun: '#7d98d6', sunInt: 0.45, hemiSky: '#3b4e7c', hemiGround: '#141916', hemiInt: 0.42, glowInt: 1.45, beam: 0.04 },
+  { h: 0, skyTop: '#060a14', horizon: '#0d1522', sun: '#7390cf', sunInt: 0.62, hemiSky: '#3b4e7d', hemiGround: '#111512', hemiInt: 0.44, glowInt: 2.25, beam: 0.16, night: 1.0 },
+  { h: 5.5, skyTop: '#161b2e', horizon: '#362b38', sun: '#ff9666', sunInt: 1.25, hemiSky: '#6e668a', hemiGround: '#1b1714', hemiInt: 0.48, glowInt: 1.25, beam: 0.28, night: 0.5 },
+  { h: 7.5, skyTop: '#294359', horizon: '#756f6a', sun: '#ffd39d', sunInt: 2.05, hemiSky: '#8bb0cf', hemiGround: '#2b241c', hemiInt: 0.56, glowInt: 0.28, beam: 0.36, night: 0.1 },
+  { h: 12.5, skyTop: '#33536b', horizon: '#7e8c89', sun: '#fff7e8', sunInt: 2.3, hemiSky: '#a8cbe0', hemiGround: '#322d24', hemiInt: 0.62, glowInt: 0.12, beam: 0.2, night: 0.0 },
+  { h: 17.5, skyTop: '#1e2c3e', horizon: '#5a463c', sun: '#ffaa58', sunInt: 2.1, hemiSky: '#7d92b0', hemiGround: '#241d16', hemiInt: 0.52, glowInt: 0.92, beam: 0.46, night: 0.35 },
+  { h: 19.75, skyTop: '#0e1526', horizon: '#242136', sun: '#8ea4df', sunInt: 0.85, hemiSky: '#4a5d8a', hemiGround: '#141714', hemiInt: 0.42, glowInt: 1.95, beam: 0.18, night: 0.85 },
+  { h: 24, skyTop: '#060a14', horizon: '#0d1522', sun: '#7390cf', sunInt: 0.62, hemiSky: '#3b4e7d', hemiGround: '#111512', hemiInt: 0.44, glowInt: 2.25, beam: 0.16, night: 1.0 },
 ];
 
 const _cA = new THREE.Color();
 const _cB = new THREE.Color();
+const _cWhite = new THREE.Color('#ffffff');
+const _cMoonBeam = new THREE.Color('#92b5ee');
+const _cMoonRim = new THREE.Color('#6f91cc');
+const _cDayRim = new THREE.Color('#7ea8c4');
 const _sunPos = new THREE.Vector3();
 const _beamDir = new THREE.Vector3();
 const _up = new THREE.Vector3(0, 1, 0);
@@ -103,6 +109,33 @@ class ProceduralRainAudio {
     }
   }
 
+  playSpritz(enabled: boolean) {
+    if (!enabled || !this.ctx || this.ctx.state !== 'running') return;
+    const now = this.ctx.currentTime;
+    const len = Math.floor(this.ctx.sampleRate * 0.36);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.34));
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.value = 2600;
+
+    const spritzGain = this.ctx.createGain();
+    spritzGain.gain.setValueAtTime(0.001, now);
+    spritzGain.gain.linearRampToValueAtTime(0.14, now + 0.03);
+    spritzGain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+
+    src.connect(filter);
+    filter.connect(spritzGain);
+    spritzGain.connect(this.ctx.destination);
+    src.start(now);
+  }
+
   dispose() {
     if (this.source) {
       try {
@@ -123,12 +156,17 @@ export function createAtmosphereController(
   textures: ProceduralTextureSet,
   isSoftwareGl: boolean,
 ): AtmosphereController {
-  // 1. Sky Cyclorama Gradient Dome
+  const initialPixelRatio = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.75);
+
+  // 1. Expanded Enchanted Sky Cyclorama Dome (Radius 76 for long zoom-out views)
   const skyUniforms = {
-    uTopColor: { value: new THREE.Color('#3d5170') },
-    uHorizonColor: { value: new THREE.Color('#c48f68') },
+    uTopColor: { value: new THREE.Color('#1e2c3e') },
+    uHorizonColor: { value: new THREE.Color('#5a463c') },
     uSunDir: { value: new THREE.Vector3(0.5, 0.5, 0.5) },
-    uSunColor: { value: new THREE.Color('#ffa858') },
+    uSunColor: { value: new THREE.Color('#ffaa58') },
+    uNightFactor: { value: 0.35 },
+    uStarBrightness: { value: 1.0 },
+    uTime: { value: 0.0 },
   };
   const skyMat = new THREE.ShaderMaterial({
     uniforms: skyUniforms,
@@ -147,56 +185,265 @@ export function createAtmosphereController(
       uniform vec3 uHorizonColor;
       uniform vec3 uSunDir;
       uniform vec3 uSunColor;
+      uniform float uNightFactor;
+      uniform float uStarBrightness;
+      uniform float uTime;
       varying vec3 vWorldDir;
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
+
+      vec2 hash22(vec2 p) {
+        vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+        p3 += dot(p3, p3.yzx + 33.33);
+        return fract((p3.xx + p3.yz) * p3.zy);
+      }
+
+      float noise2(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        float a = hash21(i);
+        float b = hash21(i + vec2(1.0, 0.0));
+        float c = hash21(i + vec2(0.0, 1.0));
+        float d = hash21(i + vec2(1.0, 1.0));
+        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+      }
+
+      float starLayer(vec2 uv, float scale, float density, float time) {
+        vec2 gv = fract(uv * scale) - 0.5;
+        vec2 id = floor(uv * scale);
+        vec2 rnd = hash22(id);
+        float exist = step(density, rnd.x);
+        vec2 offset = (rnd - 0.5) * 0.68;
+        float d = length(gv - offset);
+        float size = 0.032 + rnd.y * 0.055;
+        float core = smoothstep(size, 0.0, d);
+        float twinkle = 0.62 + 0.38 * sin(time * (1.4 + rnd.y * 3.0) + rnd.x * 50.0);
+        return core * core * exist * twinkle;
+      }
+
       void main() {
-        float h = clamp(vWorldDir.y * 1.15 + 0.08, 0.0, 1.0);
-        vec3 col = mix(uHorizonColor, uTopColor, pow(h, 0.62));
-        float sunGlow = pow(max(dot(normalize(vWorldDir), normalize(uSunDir)), 0.0), 14.0);
-        col += uSunColor * sunGlow * 0.28;
+        vec3 dir = normalize(vWorldDir);
+        float h = clamp(dir.y * 1.15 + 0.15, 0.0, 1.0);
+        vec3 col = mix(uHorizonColor * 0.7, uTopColor, pow(h, 0.65));
+
+        vec2 skyUv = dir.xz / (max(dir.y, 0.12) + 0.35);
+        float cloudA = noise2(skyUv * 2.1 + vec2(uTime * 0.006, uTime * 0.003));
+        float cloudB = noise2(skyUv * 4.6 - vec2(uTime * 0.01, 0.0));
+        float clouds = smoothstep(0.46, 0.86, cloudA * 0.65 + cloudB * 0.35) * smoothstep(0.04, 0.45, dir.y);
+        vec3 nightCloudCol = vec3(0.16, 0.22, 0.31);
+        vec3 cloudCol = mix(mix(uHorizonColor * 1.18, uSunColor * 0.72, 0.25), nightCloudCol, uNightFactor * 0.85);
+        col = mix(col, cloudCol, clouds * (0.28 - uNightFactor * 0.08));
+
+        // Northern aurora ribbon
+        if (uNightFactor > 0.2 && uStarBrightness > 0.01 && dir.y > 0.04) {
+          float northArc = smoothstep(0.35, -0.55, dir.z) * smoothstep(0.04, 0.26, dir.y) * smoothstep(0.65, 0.16, dir.y);
+          float ribbon = noise2(vec2(dir.x * 3.2 + uTime * 0.025, dir.y * 4.0 - uTime * 0.018));
+          float aurora = northArc * smoothstep(0.48, 0.82, ribbon) * uNightFactor * clamp(uStarBrightness, 0.0, 1.5);
+          col += mix(vec3(0.14, 0.56, 0.48), vec3(0.30, 0.48, 0.76), dir.y * 1.6) * aurora * 0.26;
+        }
+
+        // Sun bloom
+        float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
+        float sunGlow = pow(sunDot, 14.0) * (1.0 - uNightFactor * 0.65);
+        float sunDisc = smoothstep(0.996, 0.999, sunDot) * (1.0 - uNightFactor * 0.85);
+        col += uSunColor * (sunGlow * 0.32 + sunDisc * 0.75);
+
+        // Crescent Moon & Halo
+        if (uNightFactor > 0.1 && dir.y > 0.02) {
+          vec3 moonDir = normalize(vec3(-0.48, 0.42, -0.77));
+          float mCos = dot(dir, moonDir);
+          float moonHalo = pow(max(mCos, 0.0), 22.0) * uNightFactor;
+          float moonDisc = smoothstep(0.9983, 0.9988, mCos);
+          vec3 shadowOffsetDir = normalize(moonDir + vec3(0.028, 0.016, 0.0));
+          float crescentCut = smoothstep(0.9982, 0.9987, dot(dir, shadowOffsetDir));
+          float crescent = clamp(moonDisc - crescentCut * 0.96, 0.0, 1.0) * uNightFactor;
+          col += vec3(0.76, 0.85, 0.98) * moonHalo * 0.28 + vec3(0.96, 0.98, 1.0) * crescent * 1.15;
+        }
+
+        // Pinpoint multi-scale stars & Milky Way
+        float starMask = smoothstep(0.05, 0.26, dir.y) * smoothstep(0.08, 0.62, uNightFactor) * uStarBrightness;
+        if (starMask > 0.01) {
+          vec2 sphereUv = vec2(atan(dir.z, dir.x) * 0.62, asin(clamp(dir.y, -1.0, 1.0)) * 1.15);
+          float milkyBand = exp(-pow((sphereUv.x * 0.32 + sphereUv.y - 0.55) * 3.1, 2.0));
+          float dust = noise2(sphereUv * 7.5) * milkyBand;
+          col += vec3(0.24, 0.30, 0.44) * dust * starMask * 0.24;
+
+          float s1 = starLayer(sphereUv, 26.0, 0.84, uTime);
+          float s2 = starLayer(sphereUv + vec2(3.7, 1.9), 46.0, 0.78, uTime * 1.15);
+          float s3 = starLayer(sphereUv + vec2(8.1, 5.2), 78.0, 0.72, uTime * 0.85);
+          vec3 starTint = mix(vec3(0.84, 0.91, 1.0), vec3(1.0, 0.93, 0.80), hash21(floor(sphereUv * 26.0)));
+          col += starTint * (s1 * 1.12 + s2 * 0.68 + s3 * 0.38) * starMask;
+
+          // Subtle periodic shooting star across upper night vault
+          float mCycle = floor(uTime / 14.0);
+          float mT = fract(uTime / 14.0);
+          if (mT < 0.075) {
+            float mProg = mT / 0.075;
+            vec2 mAnchor = vec2(hash21(vec2(mCycle, 2.3)) * 2.2 - 1.1, 0.55 + hash21(vec2(mCycle, 7.1)) * 0.45);
+            vec2 mPos = mAnchor + vec2(mProg * 0.75, -mProg * 0.28);
+            vec2 dVec = sphereUv - mPos;
+            float along = dot(dVec, normalize(vec2(-0.75, 0.28)));
+            float perp = abs(dot(dVec, normalize(vec2(0.28, 0.75))));
+            float streak = exp(-perp * 260.0) * smoothstep(0.22, 0.0, along) * step(0.0, along);
+            float env = sin(mProg * 3.14159);
+            col += vec3(0.92, 0.96, 1.0) * streak * env * starMask * 1.65;
+          }
+        }
+
+        // Subtle warm conservatory candle glow softly warming the twilight horizon band
+        float warmRim = smoothstep(0.26, -0.08, dir.y) * smoothstep(-0.22, 0.04, dir.y) * uNightFactor;
+        col += vec3(0.95, 0.58, 0.25) * warmRim * 0.09;
+
         gl_FragColor = vec4(col, 1.0);
       }
     `,
   });
-  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(22, 28, 18), skyMat);
+  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(76, 36, 22), skyMat);
   skyDome.name = 'SkyDome';
   scene.add(skyDome);
 
-  const fog = new THREE.FogExp2('#c48f68', 0.038);
+  // 1b. Crisp 3D Twinkling Constellation Stars (Expanded shell 62..70)
+  const STAR_COUNT = 380;
+  const starPositions = new Float32Array(STAR_COUNT * 3);
+  const starColors = new Float32Array(STAR_COUNT * 3);
+  const starSizes = new Float32Array(STAR_COUNT);
+  const starPhases = new Float32Array(STAR_COUNT);
+  const starPalette = [
+    new THREE.Color('#ffffff'),
+    new THREE.Color('#cde0ff'),
+    new THREE.Color('#ffe8c4'),
+    new THREE.Color('#b6d4ff'),
+  ];
+  for (let i = 0; i < STAR_COUNT; i++) {
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.acos(0.14 + Math.random() * 0.86);
+    const rad = 62.0 + Math.random() * 8.0;
+    starPositions[i * 3] = rad * Math.sin(phi) * Math.cos(theta);
+    starPositions[i * 3 + 1] = rad * Math.cos(phi);
+    starPositions[i * 3 + 2] = rad * Math.sin(phi) * Math.sin(theta);
+
+    const sc = starPalette[i % starPalette.length];
+    starColors[i * 3] = sc.r;
+    starColors[i * 3 + 1] = sc.g;
+    starColors[i * 3 + 2] = sc.b;
+    starSizes[i] = i % 9 === 0 ? 1.65 + Math.random() * 0.8 : 0.7 + Math.random() * 0.8;
+    starPhases[i] = Math.random() * Math.PI * 2;
+  }
+  const starGeo = new THREE.BufferGeometry();
+  starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+  starGeo.setAttribute('aColor', new THREE.BufferAttribute(starColors, 3));
+  starGeo.setAttribute('aSize', new THREE.BufferAttribute(starSizes, 1));
+  starGeo.setAttribute('aPhase', new THREE.BufferAttribute(starPhases, 1));
+
+  const starUniforms = {
+    uMap: { value: textures.starSprite },
+    uTime: { value: 0 },
+    uVisibility: { value: 0.35 },
+    uBrightness: { value: 1.0 },
+    uPixelRatio: { value: initialPixelRatio },
+  };
+  const starMat = new THREE.ShaderMaterial({
+    uniforms: starUniforms,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    vertexShader: `
+      attribute vec3 aColor;
+      attribute float aSize;
+      attribute float aPhase;
+      uniform float uTime;
+      uniform float uPixelRatio;
+      varying vec3 vColor;
+      varying float vTwinkle;
+      void main() {
+        vColor = aColor;
+        vTwinkle = 0.62 + 0.38 * sin(uTime * (1.4 + mod(aPhase, 2.2)) + aPhase * 7.0);
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        gl_PointSize = clamp(aSize * uPixelRatio * (340.0 / max(-mv.z, 1.0)), 1.6, 24.0);
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      uniform sampler2D uMap;
+      uniform float uVisibility;
+      uniform float uBrightness;
+      varying vec3 vColor;
+      varying float vTwinkle;
+      void main() {
+        vec4 tex = texture2D(uMap, gl_PointCoord);
+        float alpha = tex.a * vTwinkle * uVisibility * uBrightness;
+        if (alpha < 0.01) discard;
+        gl_FragColor = vec4(vColor * tex.rgb * 1.15, clamp(alpha, 0.0, 1.0));
+      }
+    `,
+  });
+  const starPoints = new THREE.Points(starGeo, starMat);
+  starPoints.name = 'CelestialStars';
+  starPoints.frustumCulled = false;
+  scene.add(starPoints);
+
+  const fog = new THREE.FogExp2('#3d322c', 0.0195);
   scene.fog = fog;
   scene.background = skyUniforms.uHorizonColor.value.clone();
 
-  // 2. Balanced Studio Lighting Rig (Tight 1024 shadow frustum cached by dirty flag!)
-  const sunLight = new THREE.DirectionalLight('#ffa858', 2.45);
-  sunLight.position.set(4.5, 4.2, 3.5);
+  // 2. Balanced Conservatory Lighting Rig
+  const sunLight = new THREE.DirectionalLight('#ffaa58', 2.1);
+  sunLight.position.set(6.5, 6.8, 5.2);
   sunLight.castShadow = !isSoftwareGl;
   sunLight.shadow.mapSize.set(1024, 1024);
   sunLight.shadow.camera.near = 1.0;
-  sunLight.shadow.camera.far = 14.0;
-  const d = 2.65;
+  sunLight.shadow.camera.far = 22.0;
+  const d = 5.4;
   sunLight.shadow.camera.left = -d;
   sunLight.shadow.camera.right = d;
   sunLight.shadow.camera.top = d;
   sunLight.shadow.camera.bottom = -d;
   sunLight.shadow.bias = -0.0005;
-  sunLight.shadow.normalBias = 0.024;
+  sunLight.shadow.normalBias = 0.025;
   sunLight.shadow.radius = 2.5;
   scene.add(sunLight);
 
-  const hemiLight = new THREE.HemisphereLight('#9fb4d4', '#3d2f24', 0.68);
+  const hemiLight = new THREE.HemisphereLight('#7d92b0', '#241d16', 0.52);
   scene.add(hemiLight);
 
-  const rimLight = new THREE.DirectionalLight('#8ab5cc', 0.48);
-  rimLight.position.set(-4.5, 3.0, -4.0);
+  const rimLight = new THREE.DirectionalLight('#7ea8c4', 0.48);
+  rimLight.position.set(-6.5, 4.5, -5.5);
   scene.add(rimLight);
 
-  const interiorGlow = new THREE.PointLight('#ffd294', 0.25, 6.2, 1.8);
-  interiorGlow.position.set(0, 2.25, 0);
+  const interiorGlow = new THREE.PointLight('#ffd294', 0.85, 11.5, 1.5);
+  interiorGlow.position.set(0, 3.1, 0);
   scene.add(interiorGlow);
 
-  // 3. Soft Sunbeam Shafts (God Rays) entering through glass canopy
+  const candleCanopyLight = new THREE.PointLight('#ffc16b', 1.15, 21.0, 1.2);
+  candleCanopyLight.position.set(0, 5.25, 0);
+  scene.add(candleCanopyLight);
+
+  const ghWarmLightA = new THREE.PointLight('#ffa94d', 0.88, 17.5, 1.35);
+  ghWarmLightA.position.set(-6.1, 2.65, -4.4);
+  scene.add(ghWarmLightA);
+
+  const ghWarmLightB = new THREE.PointLight('#ffac52', 0.88, 17.5, 1.35);
+  ghWarmLightB.position.set(6.1, 2.65, 4.4);
+  scene.add(ghWarmLightB);
+
+  const portalLight = new THREE.PointLight('#ffb55a', 0.92, 16.0, 1.45);
+  portalLight.position.set(0, 1.85, -12.6);
+  scene.add(portalLight);
+
+  const tardisPoolGlow = new THREE.PointLight('#52d1b2', 0.55, 5.6, 1.75);
+  tardisPoolGlow.position.set(0.35, 1.05, 0.45);
+  scene.add(tardisPoolGlow);
+
+  // 3. Conservatory Cathedral Sunbeam & Moonbeam Shafts
   const beamUniforms = {
     uColor: { value: new THREE.Color('#ffbd76') },
-    uOpacity: { value: 0.25 },
+    uOpacity: { value: 0.16 },
+    uTime: { value: 0.0 },
   };
   const beamMat = new THREE.ShaderMaterial({
     uniforms: beamUniforms,
@@ -219,121 +466,205 @@ export function createAtmosphereController(
     fragmentShader: `
       uniform vec3 uColor;
       uniform float uOpacity;
+      uniform float uTime;
       varying vec2 vUv;
       varying vec3 vNormalV;
       varying vec3 vViewPos;
       void main() {
-        float fresnel = pow(max(dot(normalize(vNormalV), normalize(vViewPos)), 0.0), 1.9);
-        float verticalFade = smoothstep(0.0, 0.35, vUv.y) * smoothstep(1.0, 0.25, vUv.y);
-        float alpha = fresnel * verticalFade * uOpacity;
+        float fresnel = pow(max(dot(normalize(vNormalV), normalize(vViewPos)), 0.0), 2.15);
+        float verticalFade = smoothstep(0.0, 0.36, vUv.y) * smoothstep(1.0, 0.24, vUv.y);
+        float curtain = 0.82 + 0.18 * sin(vUv.x * 25.13 + uTime * 0.45) * cos(vUv.y * 7.0 - uTime * 0.32);
+        float alpha = fresnel * verticalFade * curtain * uOpacity;
         gl_FragColor = vec4(uColor, alpha);
       }
     `,
   });
   const beamGroup = new THREE.Group();
-  const beamGeo = new THREE.CylinderGeometry(0.26, 0.95, 4.6, 16, 1, true);
+  const beamGeo = new THREE.CylinderGeometry(0.48, 1.75, 7.6, 16, 1, true);
   const beamOffsets = [
     [0, 0, 0],
-    [-0.55, 0.1, 0.35],
-    [0.5, -0.05, -0.35],
+    [-1.18, 0.18, 0.72],
+    [1.02, -0.05, -0.68],
+    [0.32, 0.35, 1.05],
   ];
   beamOffsets.forEach(([ox, oy, oz], idx) => {
     const shaft = new THREE.Mesh(beamGeo, beamMat);
-    shaft.position.set(ox, 1.65 + oy, oz);
-    shaft.scale.setScalar(idx === 0 ? 1.0 : 0.72);
+    shaft.position.set(ox, 2.55 + oy, oz);
+    shaft.scale.setScalar(idx === 0 ? 1.05 : idx === 3 ? 0.65 : 0.78);
     shaft.renderOrder = 8;
     beamGroup.add(shaft);
   });
   scene.add(beamGroup);
 
-  // 4. Floating Golden Dust Motes / Spores in the Air
-  const MOTE_COUNT = 64;
+  // 4. GPU-Driven Firefly Wisps & Golden Conservatory Spores (Zero CPU Loop)
+  const MOTE_COUNT = 180;
   const motePositions = new Float32Array(MOTE_COUNT * 3);
-  const moteBase: Array<{ x: number; y: number; z: number; phase: number; speed: number }> = [];
+  const moteParams = new Float32Array(MOTE_COUNT * 4);
   for (let i = 0; i < MOTE_COUNT; i++) {
-    const x = (Math.random() - 0.5) * 3.8;
-    const y = 0.55 + Math.random() * 2.1;
-    const z = (Math.random() - 0.5) * 3.8;
-    moteBase.push({ x, y, z, phase: Math.random() * Math.PI * 2, speed: 0.35 + Math.random() * 0.45 });
+    const inside = i < 68;
+    const outerForest = i >= 125;
+    const rad = inside
+      ? Math.sqrt(Math.random()) * (VESSEL_INNER_RADIUS * 0.88)
+      : outerForest
+        ? 12.6 + Math.random() * 14.0
+        : 3.8 + Math.random() * 6.6;
+    const ang = Math.random() * Math.PI * 2;
+    const x = Math.cos(ang) * rad;
+    const z = Math.sin(ang) * rad;
+    const y = inside
+      ? 0.65 + Math.random() * 2.8
+      : outerForest
+        ? -1.2 + Math.random() * 6.0
+        : 0.2 + Math.random() * 5.6;
+
     motePositions[i * 3] = x;
     motePositions[i * 3 + 1] = y;
     motePositions[i * 3 + 2] = z;
+
+    moteParams[i * 4] = Math.random() * Math.PI * 2; // phase
+    moteParams[i * 4 + 1] = 0.35 + Math.random() * 0.55; // speed
+    moteParams[i * 4 + 2] = 0.12 + Math.random() * 0.1; // size
+    moteParams[i * 4 + 3] = outerForest ? 1.2 : 1.0; // glow boost
   }
   const moteGeo = new THREE.BufferGeometry();
   moteGeo.setAttribute('position', new THREE.BufferAttribute(motePositions, 3));
-  const moteMat = new THREE.PointsMaterial({
-    map: textures.mistSprite,
-    size: 0.085,
+  moteGeo.setAttribute('aParams', new THREE.BufferAttribute(moteParams, 4));
+  const moteUniforms = {
+    uMap: { value: textures.candleGlowSprite },
+    uTime: { value: 0 },
+    uPixelRatio: { value: initialPixelRatio },
+    uColor: { value: new THREE.Color('#ffe0ab') },
+    uOpacity: { value: 0.58 },
+  };
+  const moteMat = new THREE.ShaderMaterial({
+    uniforms: moteUniforms,
     transparent: true,
-    opacity: 0.42,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
-    color: new THREE.Color('#ffe0ab'),
+    vertexShader: `
+      attribute vec4 aParams;
+      uniform float uTime;
+      uniform float uPixelRatio;
+      varying float vPulse;
+      void main() {
+        float phase = aParams.x;
+        float spd = aParams.y;
+        vec3 p = position;
+        p.x += sin(uTime * spd + phase) * 0.22;
+        p.y += cos(uTime * spd * 0.8 + phase) * 0.16;
+        p.z += cos(uTime * spd * 0.62 + phase * 1.3) * 0.22;
+        vPulse = (0.52 + 0.48 * sin(uTime * (1.7 + spd) + phase * 3.0)) * aParams.w;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_PointSize = clamp(aParams.z * uPixelRatio * (520.0 / max(-mv.z, 0.5)), 2.0, 32.0);
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      uniform sampler2D uMap;
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      varying float vPulse;
+      void main() {
+        vec4 tex = texture2D(uMap, gl_PointCoord);
+        float a = tex.a * uOpacity * vPulse;
+        if (a < 0.01) discard;
+        gl_FragColor = vec4(uColor * tex.rgb, a);
+      }
+    `,
   });
   const motePoints = new THREE.Points(moteGeo, moteMat);
   motePoints.frustumCulled = false;
   motePoints.renderOrder = 8;
   scene.add(motePoints);
 
-  // 5. Internal Drifting Mist Particle System
-  const MIST_COUNT = 120;
-  const mistParticles: MistParticle[] = [];
-  const mistPositions = new Float32Array(MIST_COUNT * 3);
+  // 5. GPU-Driven Internal TARDIS Glen Swirling Mist System (Zero CPU Loop)
+  const MIST_COUNT = 180;
+  const mistBasePositions = new Float32Array(MIST_COUNT * 3); // (radius, yBase, angle)
+  const mistParams = new Float32Array(MIST_COUNT * 3); // (angSpeed, phase, size)
 
   for (let i = 0; i < MIST_COUNT; i++) {
     const angle = Math.random() * Math.PI * 2;
-    const rad = Math.sqrt(Math.random()) * (VESSEL_INNER_RADIUS * 0.82);
+    const rad = Math.sqrt(Math.random()) * (VESSEL_INNER_RADIUS * 0.84);
     const x = Math.cos(angle) * rad;
     const z = Math.sin(angle) * rad;
-    const y = groundHeightAt(x, z) + 0.08 + Math.random() * 0.9;
-    mistParticles.push({
-      x,
-      y,
-      z,
-      vx: (Math.random() - 0.5) * 0.09,
-      vz: (Math.random() - 0.5) * 0.09,
-      phase: Math.random() * Math.PI * 2,
-    });
-    mistPositions[i * 3] = x;
-    mistPositions[i * 3 + 1] = y;
-    mistPositions[i * 3 + 2] = z;
+    const y = groundHeightAt(x, z) + 0.14 + Math.random() * 1.35;
+    mistBasePositions[i * 3] = rad;
+    mistBasePositions[i * 3 + 1] = y;
+    mistBasePositions[i * 3 + 2] = angle;
+
+    mistParams[i * 3] = (Math.random() > 0.2 ? 0.08 : -0.05) + Math.random() * 0.07;
+    mistParams[i * 3 + 1] = Math.random() * Math.PI * 2;
+    mistParams[i * 3 + 2] = 0.88 + Math.random() * 0.4;
   }
 
   const mistGeo = new THREE.BufferGeometry();
-  mistGeo.setAttribute('position', new THREE.BufferAttribute(mistPositions, 3));
-  const mistMat = new THREE.PointsMaterial({
-    map: textures.mistSprite,
-    size: 0.74,
+  mistGeo.setAttribute('position', new THREE.BufferAttribute(mistBasePositions, 3));
+  mistGeo.setAttribute('aParams', new THREE.BufferAttribute(mistParams, 3));
+  const mistUniforms = {
+    uMap: { value: textures.mistSprite },
+    uTime: { value: 0 },
+    uPixelRatio: { value: initialPixelRatio },
+    uColor: { value: new THREE.Color('#dcece5') },
+    uOpacity: { value: 0.0 },
+  };
+  const mistMat = new THREE.ShaderMaterial({
+    uniforms: mistUniforms,
     transparent: true,
-    opacity: 0.0,
     depthWrite: false,
-    color: new THREE.Color('#dcece5'),
-    sizeAttenuation: true,
+    vertexShader: `
+      attribute vec3 aParams;
+      uniform float uTime;
+      uniform float uPixelRatio;
+      varying float vFade;
+      void main() {
+        float rad = position.x;
+        float yBase = position.y;
+        float ang = position.z + uTime * aParams.x;
+        float rOsc = rad + sin(uTime * 0.45 + aParams.y) * 0.12;
+        vec3 p = vec3(cos(ang) * rOsc, yBase + sin(uTime * 0.65 + aParams.y) * 0.14, sin(ang) * rOsc);
+        vFade = 0.72 + 0.28 * sin(uTime * 0.55 + aParams.y);
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_PointSize = clamp(aParams.z * uPixelRatio * (380.0 / max(-mv.z, 0.7)), 6.0, 145.0);
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      uniform sampler2D uMap;
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      varying float vFade;
+      void main() {
+        vec4 tex = texture2D(uMap, gl_PointCoord);
+        float a = tex.a * uOpacity * vFade;
+        if (a < 0.005) discard;
+        gl_FragColor = vec4(uColor * tex.rgb, a);
+      }
+    `,
   });
   const mistPoints = new THREE.Points(mistGeo, mistMat);
   mistPoints.renderOrder = 6;
   mistPoints.frustumCulled = false;
   scene.add(mistPoints);
 
-  // 6. Gentle Rain System + Impact Ripples
-  const RAIN_COUNT = 180;
+  // 6. Gentle Rain System + Impact Ripples inside Expanded Dome
+  const RAIN_COUNT = 220;
   const rainDrops: RainDrop[] = [];
   const rainPositions = new Float32Array(RAIN_COUNT * 6);
 
   function respawnDrop(drop: RainDrop, randomY = false) {
     const angle = Math.random() * Math.PI * 2;
-    const rad = Math.sqrt(Math.random()) * (VESSEL_INNER_RADIUS * 0.8);
+    const rad = Math.sqrt(Math.random()) * (VESSEL_INNER_RADIUS * 0.84);
     drop.x = Math.cos(angle) * rad;
     drop.z = Math.sin(angle) * rad;
-    const roofCeiling = 2.45 - (rad / VESSEL_INNER_RADIUS) * 0.95;
+    const roofCeiling = 3.9 - (rad / VESSEL_INNER_RADIUS) * 1.65;
     const floor = groundHeightAt(drop.x, drop.z);
-    drop.y = randomY ? floor + Math.random() * (roofCeiling - floor) : roofCeiling;
-    drop.speed = 2.4 + Math.random() * 1.1;
-    drop.len = 0.09 + Math.random() * 0.07;
+    drop.y = randomY ? floor + Math.random() * Math.max(0.2, roofCeiling - floor) : roofCeiling;
+    drop.speed = 2.6 + Math.random() * 1.2;
+    drop.len = 0.12 + Math.random() * 0.08;
   }
 
   for (let i = 0; i < RAIN_COUNT; i++) {
-    const dItem: RainDrop = { x: 0, y: 1, z: 0, speed: 2.8, len: 0.1 };
+    const dItem: RainDrop = { x: 0, y: 1, z: 0, speed: 2.8, len: 0.12 };
     respawnDrop(dItem, true);
     rainDrops.push(dItem);
   }
@@ -351,9 +682,9 @@ export function createAtmosphereController(
   rainLines.frustumCulled = false;
   scene.add(rainLines);
 
-  const RIPPLE_COUNT = 16;
+  const RIPPLE_COUNT = 20;
   const ripples: Ripple[] = [];
-  const rippleGeo = new THREE.RingGeometry(0.015, 0.025, 18);
+  const rippleGeo = new THREE.RingGeometry(0.02, 0.032, 16);
   rippleGeo.rotateX(-Math.PI / 2);
 
   for (let i = 0; i < RIPPLE_COUNT; i++) {
@@ -378,14 +709,105 @@ export function createAtmosphereController(
     r.active = true;
     r.age = 0;
     r.maxAge = 0.45 + Math.random() * 0.25;
-    r.mesh.position.set(x, y + 0.018, z);
+    r.mesh.position.set(x, y + 0.02, z);
     r.mesh.scale.setScalar(1);
     r.mesh.visible = true;
   }
 
-  const audio = new ProceduralRainAudio();
+  // 7. GPU-Driven Outer Light Snowfall (Pre-allocated 360 flakes across expanded woods, 0 CPU cost)
+  const SNOW_COUNT = 360;
+  const snowPositions = new Float32Array(SNOW_COUNT * 3);
+  const snowParams = new Float32Array(SNOW_COUNT * 4);
 
-  function updateLighting(timeOfDay: number) {
+  for (let i = 0; i < SNOW_COUNT; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const r = 12.1 + Math.sqrt(Math.random()) * 25.0;
+    snowPositions[i * 3] = Math.cos(a) * r;
+    snowPositions[i * 3 + 1] = -2.0 + Math.random() * 14.4;
+    snowPositions[i * 3 + 2] = Math.sin(a) * r;
+
+    snowParams[i * 4] = 0.42 + Math.random() * 0.46; // fallSpeed
+    snowParams[i * 4 + 1] = 0.18 + Math.random() * 0.28; // swayAmp
+    snowParams[i * 4 + 2] = Math.random() * Math.PI * 2; // phase
+    snowParams[i * 4 + 3] = i / SNOW_COUNT; // normalized visibility threshold
+  }
+
+  const snowGeo = new THREE.BufferGeometry();
+  snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPositions, 3));
+  snowGeo.setAttribute('aParams', new THREE.BufferAttribute(snowParams, 4));
+  const snowUniforms = {
+    uMap: { value: textures.snowSprite },
+    uTime: { value: 0 },
+    uWindPhase: { value: 0 },
+    uWindSway: { value: 1.0 },
+    uDensity: { value: 0.72 / 1.5 },
+    uPixelRatio: { value: initialPixelRatio },
+    uColor: { value: new THREE.Color('#eef6ff') },
+    uOpacity: { value: 0.64 },
+  };
+  const snowMat = new THREE.ShaderMaterial({
+    uniforms: snowUniforms,
+    transparent: true,
+    depthWrite: false,
+    vertexShader: `
+      attribute vec4 aParams;
+      uniform float uTime;
+      uniform float uWindPhase;
+      uniform float uWindSway;
+      uniform float uDensity;
+      uniform float uPixelRatio;
+      varying float vAlpha;
+      void main() {
+        if (aParams.w > uDensity) {
+          gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+          gl_PointSize = 0.0;
+          vAlpha = 0.0;
+          return;
+        }
+        float fallSpeed = aParams.x;
+        float swayAmp = aParams.y * (0.35 + uWindSway * 0.85);
+        float phase = aParams.z;
+        float span = 14.4;
+        float y = mod(position.y - uTime * fallSpeed + 2.2, span) - 2.2;
+        float driftX = sin(uWindPhase * 0.65 + phase) * swayAmp;
+        float driftZ = cos(uWindPhase * 0.52 + phase * 1.3) * swayAmp;
+        vec3 p = vec3(position.x + driftX, y, position.z + driftZ);
+
+        float verticalFade = smoothstep(-2.2, -0.9, y) * smoothstep(12.2, 10.6, y);
+        vAlpha = verticalFade * (0.75 + 0.25 * sin(uTime + phase));
+
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_PointSize = clamp((0.22 + mod(phase, 0.1)) * uPixelRatio * (450.0 / max(-mv.z, 1.0)), 1.5, 16.0);
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      uniform sampler2D uMap;
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      varying float vAlpha;
+      void main() {
+        if (vAlpha < 0.01) discard;
+        vec4 tex = texture2D(uMap, gl_PointCoord);
+        float a = tex.a * uOpacity * vAlpha;
+        if (a < 0.01) discard;
+        gl_FragColor = vec4(uColor * tex.rgb, a);
+      }
+    `,
+  });
+  const snowPoints = new THREE.Points(snowGeo, snowMat);
+  snowPoints.name = 'OuterLightSnow';
+  snowPoints.frustumCulled = false;
+  snowPoints.renderOrder = 7;
+  scene.add(snowPoints);
+
+  const audio = new ProceduralRainAudio();
+  let nightStarVisibility = 0.35;
+  let userStarBrightness = 1.0;
+  let interiorBaseInt = 0.85;
+  let canopyBaseInt = 0.95;
+
+  function updateLighting(timeOfDay: number): number {
     const h = ((timeOfDay % 24) + 24) % 24;
     let k0 = KEYFRAMES[0];
     let k1 = KEYFRAMES[1];
@@ -406,9 +828,9 @@ export function createAtmosphereController(
     _cA.set(k0.horizon);
     _cB.set(k1.horizon);
     skyUniforms.uHorizonColor.value.copy(_cA).lerp(_cB, t);
-    fog.color.copy(skyUniforms.uHorizonColor.value);
+    fog.color.copy(skyUniforms.uHorizonColor.value).multiplyScalar(0.75);
     if (scene.background instanceof THREE.Color) {
-      scene.background.copy(skyUniforms.uHorizonColor.value);
+      scene.background.copy(fog.color);
     }
 
     _cA.set(k0.sun);
@@ -426,12 +848,29 @@ export function createAtmosphereController(
     hemiLight.groundColor.copy(_cA).lerp(_cB, t);
     hemiLight.intensity = THREE.MathUtils.lerp(k0.hemiInt, k1.hemiInt, t);
 
-    interiorGlow.intensity = THREE.MathUtils.lerp(k0.glowInt, k1.glowInt, t);
+    const nightFactor = THREE.MathUtils.lerp(k0.night, k1.night, t);
+    skyUniforms.uNightFactor.value = nightFactor;
+    nightStarVisibility = THREE.MathUtils.smoothstep(nightFactor, 0.06, 0.58);
+    starUniforms.uVisibility.value = nightStarVisibility;
+    starPoints.visible = nightStarVisibility * userStarBrightness > 0.01;
 
-    // Sunbeams track solar color & intensity
-    beamUniforms.uColor.value.copy(sunLight.color);
-    beamUniforms.uOpacity.value = THREE.MathUtils.lerp(k0.beam, k1.beam, t) * 0.42;
-    moteMat.color.copy(sunLight.color).lerp(_cWhite, 0.35);
+    rimLight.color.copy(_cDayRim).lerp(_cMoonRim, nightFactor);
+    rimLight.intensity = 0.46 + nightFactor * 0.28;
+
+    snowUniforms.uColor.value.set('#eef6ff').lerp(sunLight.color, 0.22);
+    snowUniforms.uOpacity.value = 0.48 + nightFactor * 0.26;
+    interiorBaseInt = THREE.MathUtils.lerp(k0.glowInt, k1.glowInt, t);
+    canopyBaseInt = 0.28 + nightFactor * 1.45;
+    interiorGlow.intensity = interiorBaseInt;
+    candleCanopyLight.intensity = canopyBaseInt;
+    ghWarmLightA.intensity = 0.2 + nightFactor * 1.25;
+    ghWarmLightB.intensity = 0.2 + nightFactor * 1.25;
+    portalLight.intensity = 0.18 + nightFactor * 1.35;
+    tardisPoolGlow.intensity = 0.35 + nightFactor * 0.92;
+
+    beamUniforms.uColor.value.copy(sunLight.color).lerp(_cMoonBeam, nightFactor * 0.55);
+    beamUniforms.uOpacity.value = THREE.MathUtils.lerp(k0.beam, k1.beam, t) * 0.38;
+    moteUniforms.uColor.value.copy(sunLight.color).lerp(_cWhite, 0.35);
 
     const dayAngle = ((h - 6) / 12) * Math.PI;
     const isNight = h < 5.5 || h > 19.5;
@@ -440,7 +879,7 @@ export function createAtmosphereController(
       : THREE.MathUtils.clamp(Math.sin(dayAngle) * 1.05 + 0.18, 0.16, Math.PI * 0.44);
     const azimuth = isNight ? -0.9 : (h - 12) * 0.24;
 
-    const dist = 6.8;
+    const dist = 9.5;
     _sunPos.set(
       Math.sin(azimuth) * Math.cos(elev) * dist,
       Math.sin(elev) * dist,
@@ -449,62 +888,46 @@ export function createAtmosphereController(
     sunLight.position.copy(_sunPos);
     skyUniforms.uSunDir.value.copy(_sunPos).normalize();
 
-    // Tilt sunbeam shafts along incoming solar direction
     _beamDir.copy(_sunPos).normalize();
     beamGroup.quaternion.setFromUnitVectors(_up, _beamDir);
 
-    mistMat.color.set('#dcece5').lerp(sunLight.color, 0.28);
+    mistUniforms.uColor.value.set('#dcece5').lerp(sunLight.color, 0.28);
+    return nightFactor;
   }
 
-  function updateEffects(dt: number, elapsed: number, mist: number, rain: number) {
-    // Motes drift lazily
-    const motePos = moteGeo.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < MOTE_COUNT; i++) {
-      const m = moteBase[i];
-      motePos.setXYZ(
-        i,
-        m.x + Math.sin(elapsed * m.speed + m.phase) * 0.12,
-        m.y + Math.cos(elapsed * m.speed * 0.8 + m.phase) * 0.08,
-        m.z + Math.cos(elapsed * m.speed * 0.6 + m.phase) * 0.12,
-      );
-    }
-    motePos.needsUpdate = true;
+  function updateEffects(
+    dt: number,
+    elapsed: number,
+    mist: number,
+    rain: number,
+    windPhase: number,
+    windSway: number,
+  ) {
+    skyUniforms.uTime.value = elapsed;
+    starUniforms.uTime.value = elapsed;
+    starPoints.rotation.y = elapsed * 0.003;
 
-    // Mist
+    const candleShimmer = 1.0 + Math.sin(elapsed * 4.3) * 0.045 + Math.cos(elapsed * 7.1) * 0.025;
+    interiorGlow.intensity = interiorBaseInt * candleShimmer;
+    candleCanopyLight.intensity = canopyBaseInt * candleShimmer;
+    beamUniforms.uTime.value = elapsed;
+
+    snowUniforms.uTime.value = elapsed;
+    snowUniforms.uWindPhase.value = windPhase;
+    snowUniforms.uWindSway.value = windSway;
+
+    moteUniforms.uTime.value = elapsed;
+
     mistPoints.visible = mist > 0.01;
     if (mistPoints.visible) {
-      mistMat.opacity = mist * 0.32;
-      const posArr = mistGeo.attributes.position as THREE.BufferAttribute;
-      const maxR = VESSEL_INNER_RADIUS * 0.84;
-
-      for (let i = 0; i < MIST_COUNT; i++) {
-        const p = mistParticles[i];
-        const swirl = 0.14 * dt;
-        const nx = p.x * Math.cos(swirl) - p.z * Math.sin(swirl) + p.vx * dt;
-        const nz = p.x * Math.sin(swirl) + p.z * Math.cos(swirl) + p.vz * dt;
-        const dist = Math.hypot(nx, nz);
-        if (dist > maxR) {
-          const s = maxR / dist;
-          p.x = nx * s;
-          p.z = nz * s;
-          p.vx *= -1;
-          p.vz *= -1;
-        } else {
-          p.x = nx;
-          p.z = nz;
-        }
-        const bob = Math.sin(elapsed * 0.75 + p.phase) * 0.0018;
-        p.y = THREE.MathUtils.clamp(p.y + bob, groundHeightAt(p.x, p.z) + 0.06, 1.55);
-        posArr.setXYZ(i, p.x, p.y, p.z);
-      }
-      posArr.needsUpdate = true;
+      mistUniforms.uTime.value = elapsed;
+      mistUniforms.uOpacity.value = mist * 0.3;
     }
 
-    // Rain
     const activeCount = Math.floor(rain * RAIN_COUNT);
     rainLines.visible = activeCount > 0;
     if (rainLines.visible) {
-      rainMat.opacity = 0.22 + rain * 0.36;
+      rainMat.opacity = 0.22 + rain * 0.34;
       const posArr = rainGeo.attributes.position as THREE.BufferAttribute;
       rainGeo.setDrawRange(0, activeCount * 2);
 
@@ -525,7 +948,6 @@ export function createAtmosphereController(
       posArr.needsUpdate = true;
     }
 
-    // Ripples
     for (let i = 0; i < RIPPLE_COUNT; i++) {
       const r = ripples[i];
       if (!r.active) continue;
@@ -535,20 +957,47 @@ export function createAtmosphereController(
         r.mesh.visible = false;
       } else {
         const progress = r.age / r.maxAge;
-        r.mesh.scale.setScalar(1 + progress * 3.8);
+        r.mesh.scale.setScalar(1 + progress * 4.2);
         r.material.opacity = (1 - progress) * (0.25 + rain * 0.35);
       }
     }
   }
 
+  function setVisualSettings(settings: VisualSettings) {
+    userStarBrightness = settings.starBrightness;
+    skyUniforms.uStarBrightness.value = settings.starBrightness;
+    starUniforms.uBrightness.value = settings.starBrightness;
+    starPoints.visible = nightStarVisibility * userStarBrightness > 0.01;
+
+    snowUniforms.uDensity.value = settings.snowIntensity / 1.5;
+    snowPoints.visible = settings.snowIntensity > 0.01;
+
+    motePoints.visible = settings.fireflies;
+    sunLight.castShadow = !isSoftwareGl && settings.shadows;
+  }
+
+  function setPixelRatio(pixelRatio: number) {
+    starUniforms.uPixelRatio.value = pixelRatio;
+    moteUniforms.uPixelRatio.value = pixelRatio;
+    mistUniforms.uPixelRatio.value = pixelRatio;
+    snowUniforms.uPixelRatio.value = pixelRatio;
+  }
+
   return {
     updateLighting,
     updateEffects,
+    setVisualSettings,
+    setPixelRatio,
     setSoundEnabled: (enabled, rainIntensity) => audio.setState(enabled, rainIntensity),
+    playMistSpritz: () => audio.playSpritz(true),
     dispose: () => {
       audio.dispose();
       skyMat.dispose();
       skyDome.geometry.dispose();
+      starGeo.dispose();
+      starMat.dispose();
+      snowGeo.dispose();
+      snowMat.dispose();
       beamGeo.dispose();
       beamMat.dispose();
       moteGeo.dispose();
@@ -562,5 +1011,3 @@ export function createAtmosphereController(
     },
   };
 }
-
-const _cWhite = new THREE.Color('#ffffff');

@@ -2,7 +2,31 @@ export type SpecimenType = 'fern' | 'moss' | 'stone' | 'driftwood';
 
 export type ToolMode = 'inspect' | SpecimenType;
 
-export type CameraPreset = 'showcase' | 'canopy' | 'macro' | 'side';
+export type CameraPreset = 'showcase' | 'inside' | 'canopy' | 'macro' | 'side' | 'grounds';
+
+export type RenderQuality = 'balanced' | 'auto' | 'crisp';
+
+export interface VisualSettings {
+  exposure: number;
+  renderScale: RenderQuality;
+  shadows: boolean;
+  snowIntensity: number;
+  starBrightness: number;
+  fireflies: boolean;
+  windSway: number;
+  glassSheen: number;
+}
+
+export const DEFAULT_VISUAL_SETTINGS: VisualSettings = {
+  exposure: 1.06,
+  renderScale: 'auto',
+  shadows: true,
+  snowIntensity: 0.72,
+  starBrightness: 1.0,
+  fireflies: true,
+  windSway: 1.0,
+  glassSheen: 1.0,
+};
 
 export interface SpecimenData {
   id: string;

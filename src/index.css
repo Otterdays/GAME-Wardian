@@ -22,13 +22,13 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Custom minimal range slider styling */
+/* Custom brass & botanical range slider styling */
 input[type='range'].studio-slider {
   -webkit-appearance: none;
   appearance: none;
   height: 4px;
   border-radius: 2px;
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(210, 198, 168, 0.16);
   outline: none;
   cursor: pointer;
 }
@@ -39,22 +39,32 @@ input[type='range'].studio-slider::-webkit-slider-thumb {
   width: 14px;
   height: 14px;
   border-radius: 9999px;
-  background: #e7efe8;
-  border: 2px solid #2e5a44;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
-  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+  background: #f1ead8;
+  border: 2px solid #9e814b;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), border-color 150ms ease;
 }
 
 input[type='range'].studio-slider::-webkit-slider-thumb:hover {
   transform: scale(1.15);
+  border-color: #c9a769;
 }
 
 input[type='range'].studio-slider::-moz-range-thumb {
   width: 14px;
   height: 14px;
   border-radius: 9999px;
-  background: #e7efe8;
-  border: 2px solid #2e5a44;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  background: #f1ead8;
+  border: 2px solid #9e814b;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
   cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

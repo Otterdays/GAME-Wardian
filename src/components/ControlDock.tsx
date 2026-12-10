@@ -5,6 +5,7 @@ import {
   ChevronUp,
   CloudFog,
   CloudRain,
+  Droplets,
   Eye,
   EyeOff,
   Flower2,
@@ -13,6 +14,9 @@ import {
   RotateCcw,
   RotateCw,
   Shuffle,
+  SlidersHorizontal,
+  Snowflake,
+  Sparkles,
   Sprout,
   Sun,
   Trash2,
@@ -20,18 +24,21 @@ import {
   Undo2,
   Volume2,
   VolumeX,
+  Wind,
 } from 'lucide-react';
 import {
   SPECIMEN_LABELS,
   VARIANT_NAMES,
   type AtmosphereState,
   type CameraPreset,
+  type RenderQuality,
   type SpecimenData,
   type SpecimenType,
   type ToolMode,
+  type VisualSettings,
 } from '../types/terrarium';
 
-export type DockTab = 'arrange' | 'atmosphere' | 'view';
+export type DockTab = 'arrange' | 'atmosphere' | 'view' | 'visual';
 
 interface ControlDockProps {
   collapsed: boolean;
@@ -52,11 +59,16 @@ interface ControlDockProps {
   onLoadPreset: (preset: 'starter' | 'zen' | 'empty') => void;
   atmosphere: AtmosphereState;
   onAtmosphereChange: (patch: Partial<AtmosphereState>) => void;
+  visualSettings: VisualSettings;
+  onVisualSettingsChange: (patch: Partial<VisualSettings>) => void;
+  onResetVisualSettings: () => void;
+  onSpritzMist: () => void;
   cameraPreset: CameraPreset;
   onCameraPreset: (preset: CameraPreset) => void;
   glassVisible: boolean;
   onToggleGlass: () => void;
   onSnapshot: () => void;
+  specimenCount: number;
 }
 
 export function formatTimeLabel(hours: number): string {
@@ -80,13 +92,38 @@ export function formatTimeLabel(hours: number): string {
   return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')} · ${period}`;
 }
 
-const TOOL_ITEMS: { id: ToolMode; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-  { id: 'inspect', label: 'Select', icon: MousePointer2 },
-  { id: 'fern', label: 'Fern', icon: Flower2 },
-  { id: 'moss', label: 'Moss', icon: Sprout },
-  { id: 'stone', label: 'Stone', icon: Mountain },
-  { id: 'driftwood', label: 'Driftwood', icon: Trees },
+const TOOL_ITEMS: {
+  id: ToolMode;
+  label: string;
+  hotkey: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [
+  { id: 'inspect', label: 'Select', hotkey: '1', icon: MousePointer2 },
+  { id: 'fern', label: 'Fern', hotkey: '2', icon: Flower2 },
+  { id: 'moss', label: 'Moss', hotkey: '3', icon: Sprout },
+  { id: 'stone', label: 'Stone', hotkey: '4', icon: Mountain },
+  { id: 'driftwood', label: 'Driftwood', hotkey: '5', icon: Trees },
 ];
+
+const SUNLIGHT_PRESETS = [
+  { label: 'Dawn', h: 6.5, match: (h: number) => h >= 5.5 && h < 8.5 },
+  { label: 'Noon', h: 12.5, match: (h: number) => h >= 8.5 && h < 15.5 },
+  { label: 'Golden', h: 17.25, match: (h: number) => h >= 15.5 && h < 19.5 },
+  { label: 'Night', h: 22.5, match: (h: number) => h >= 19.5 || h < 5.5 },
+];
+
+const QUALITY_OPTIONS: { id: RenderQuality; label: string }[] = [
+  { id: 'balanced', label: 'Balanced' },
+  { id: 'auto', label: 'Auto' },
+  { id: 'crisp', label: 'Crisp' },
+];
+
+function formatSnowLabel(v: number): string {
+  if (v <= 0.02) return 'Off';
+  if (v < 0.55) return 'Dusting';
+  if (v < 1.0) return 'Light';
+  return 'Flurry';
+}
 
 export const ControlDock: React.FC<ControlDockProps> = ({
   collapsed,
@@ -107,65 +144,72 @@ export const ControlDock: React.FC<ControlDockProps> = ({
   onLoadPreset,
   atmosphere,
   onAtmosphereChange,
+  visualSettings,
+  onVisualSettingsChange,
+  onResetVisualSettings,
+  onSpritzMist,
   cameraPreset,
   onCameraPreset,
   glassVisible,
   onToggleGlass,
   onSnapshot,
+  specimenCount,
 }) => {
   const activePlacementType: SpecimenType | null = toolMode !== 'inspect' ? toolMode : null;
 
   return (
     <div
-      className="pointer-events-none fixed bottom-5 left-1/2 z-20 w-[min(860px,94vw)] -translate-x-1/2 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]"
+      className="pointer-events-none fixed inset-x-0 bottom-5 z-20 flex flex-col items-center px-16 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] sm:px-20"
       style={{
-        transform: collapsed ? 'translate(-50%, calc(100% + 22px))' : 'translate(-50%, 0)',
+        transform: collapsed ? 'translateY(calc(100% + 22px))' : 'translateY(0px)',
       }}
     >
-      {/* Collapse / Expand Handle attached cleanly to top edge */}
+      {/* Collapse / Expand Handle centered cleanly above dock */}
       <div className="mb-1.5 flex justify-center">
         <button
           type="button"
           onClick={onToggleCollapse}
-          aria-label={collapsed ? 'Show Controls' : 'Hide Controls'}
-          className="pointer-events-auto inline-flex items-center gap-1.5 rounded-md border border-white/12 bg-[#131714]/95 px-3 py-1 text-xs font-medium text-[#d8e0d8] transition-colors hover:border-white/25 hover:text-white focus-visible:outline-2 focus-visible:outline-emerald-400 whitespace-nowrap"
+          aria-label={collapsed ? 'Show Studio Controls (H)' : 'Hide Controls (H)'}
+          title={collapsed ? 'Show Studio Controls (H)' : 'Hide Controls (H)'}
+          className="pointer-events-auto inline-flex items-center gap-1.5 rounded-md border border-[#b59457]/30 bg-[#0e1310]/96 px-3 py-1 text-xs font-medium text-[#e4e1d6] shadow-lg transition-colors hover:border-[#c5a25d]/55 hover:text-white focus-visible:outline-2 focus-visible:outline-[#c5a25d] whitespace-nowrap shrink-0"
           style={{
-            transform: collapsed ? 'translateY(-38px)' : 'translateY(0)',
+            transform: collapsed ? 'translateY(-40px)' : 'translateY(0px)',
           }}
         >
           {collapsed ? (
             <>
-              <ChevronUp className="h-3.5 w-3.5 text-emerald-400" />
+              <ChevronUp className="h-3.5 w-3.5 text-[#c9a867]" />
               <span>Show Studio</span>
             </>
           ) : (
             <>
-              <ChevronDown className="h-3.5 w-3.5 text-[#9aa89b]" />
+              <ChevronDown className="h-3.5 w-3.5 text-[#a9a594]" />
               <span>Hide Controls</span>
             </>
           )}
         </button>
       </div>
 
-      {/* Main Dock Container (solid/rgba dark botanical slate, no backdrop-filter over WebGL) */}
-      <div className="pointer-events-auto rounded-xl border border-white/12 bg-[#131714]/94 px-4 py-3 shadow-2xl">
-        {/* Top Row: Segmented Tabs + Quick Undo/Glass/Snapshot */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/8 pb-2.5">
-          <div className="flex items-center gap-1 rounded-lg bg-[#0c0f0d] p-1">
+      {/* Main Dock Container — strictly centered via flex parent, zero transform clipping */}
+      <div className="pointer-events-auto w-full max-w-[880px] rounded-xl border border-[#b59457]/25 bg-[#0e1310]/95 px-4 py-3 shadow-2xl">
+        {/* Top Row: Segmented Tabs + Quick Studio Actions */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#b59457]/15 pb-2.5">
+          <div className="flex flex-wrap items-center gap-1 rounded-lg border border-white/6 bg-[#090c0a] p-1">
             {(
               [
                 { id: 'arrange', label: 'Arrange' },
                 { id: 'atmosphere', label: 'Atmosphere' },
                 { id: 'view', label: 'Camera & Case' },
+                { id: 'visual', label: 'Visuals' },
               ] as { id: DockTab; label: string }[]
             ).map((tab) => (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => onTabChange(tab.id)}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-emerald-400 ${
+                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#c5a25d] ${
                   activeTab === tab.id
-                    ? 'bg-[#263329] text-[#f2f6f2]'
+                    ? 'bg-[#23382b] text-[#f4f2ea]'
                     : 'text-[#9aa89b] hover:text-white'
                 }`}
               >
@@ -174,13 +218,22 @@ export const ControlDock: React.FC<ControlDockProps> = ({
             ))}
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={onSpritzMist}
+              title="Spritz refreshing mist inside the glass (M)"
+              className="inline-flex items-center gap-1.5 rounded-md border border-[#6db78b]/30 bg-[#15241c] px-2.5 py-1.5 text-xs font-medium text-[#cbead7] transition-colors hover:border-[#7cc497]/55 hover:bg-[#1c3025] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#c5a25d]"
+            >
+              <Droplets className="h-3.5 w-3.5 text-[#7cc497]" />
+              <span>Spritz Mist</span>
+            </button>
             <button
               type="button"
               onClick={onUndo}
               disabled={!canUndo}
-              title="Undo last placement or edit"
-              className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-[#1a201c] px-2.5 py-1.5 text-xs font-medium text-[#d2dbd3] transition-colors hover:border-white/25 hover:text-white disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap shrink-0"
+              title="Undo last placement or edit (Ctrl+Z)"
+              className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-[#151b17] px-2.5 py-1.5 text-xs font-medium text-[#d2dbd3] transition-colors hover:border-[#b59457]/40 hover:text-white disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#c5a25d]"
             >
               <Undo2 className="h-3.5 w-3.5" />
               <span>Undo</span>
@@ -188,23 +241,23 @@ export const ControlDock: React.FC<ControlDockProps> = ({
             <button
               type="button"
               onClick={onToggleGlass}
-              title="Toggle upper glass dome for unobstructed planting"
-              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              title="Toggle upper glass dome for unobstructed planting (G)"
+              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#c5a25d] ${
                 glassVisible
-                  ? 'border-white/10 bg-[#1a201c] text-[#d2dbd3] hover:border-white/25 hover:text-white'
-                  : 'border-emerald-500/40 bg-emerald-950/70 text-emerald-200'
+                  ? 'border-white/10 bg-[#151b17] text-[#d2dbd3] hover:border-[#b59457]/40 hover:text-white'
+                  : 'border-[#c5a25d]/45 bg-[#272217] text-[#f0dfba]'
               }`}
             >
-              {glassVisible ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+              {glassVisible ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5 text-[#dfba70]" />}
               <span>{glassVisible ? 'Glass Closed' : 'Glass Open'}</span>
             </button>
             <button
               type="button"
               onClick={onSnapshot}
               title="Save PNG snapshot"
-              className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-[#1a201c] px-2.5 py-1.5 text-xs font-medium text-[#d2dbd3] transition-colors hover:border-white/25 hover:text-white whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-[#151b17] px-2.5 py-1.5 text-xs font-medium text-[#d2dbd3] transition-colors hover:border-[#b59457]/40 hover:text-white whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#c5a25d]"
             >
-              <Camera className="h-3.5 w-3.5" />
+              <Camera className="h-3.5 w-3.5 text-[#c9a867]" />
               <span className="hidden sm:inline">Snapshot</span>
             </button>
           </div>
@@ -214,60 +267,61 @@ export const ControlDock: React.FC<ControlDockProps> = ({
         <div className="pt-3">
           {activeTab === 'arrange' && (
             <div className="flex flex-col gap-2.5">
-              {/* Tool Palette */}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {TOOL_ITEMS.map(({ id, label, icon: Icon }) => {
+                  {TOOL_ITEMS.map(({ id, label, hotkey, icon: Icon }) => {
                     const active = toolMode === id;
                     return (
                       <button
                         key={id}
                         type="button"
                         onClick={() => onToolModeChange(id)}
-                        className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-emerald-400 ${
+                        title={`${label} (${hotkey})`}
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#c5a25d] ${
                           active
-                            ? 'border-emerald-500/50 bg-[#233829] text-[#eff7f0]'
-                            : 'border-white/10 bg-[#191e1a] text-[#b4c0b5] hover:border-white/20 hover:text-white'
+                            ? 'border-[#6db78b]/50 bg-[#1f3628] text-[#f4f2ea]'
+                            : 'border-white/10 bg-[#151b17] text-[#b4c0b5] hover:border-[#b59457]/35 hover:text-white'
                         }`}
                       >
-                        <Icon className="h-3.5 w-3.5" />
+                        <Icon className={`h-3.5 w-3.5 ${active ? 'text-[#87d4a3]' : ''}`} />
                         <span>{label}</span>
+                        <span className="font-mono-tabular hidden text-[10px] opacity-50 sm:inline">
+                          {hotkey}
+                        </span>
                       </button>
                     );
                   })}
                 </div>
 
-                {/* Preset Actions */}
-                <div className="flex items-center gap-1.5 text-xs">
+                <div className="flex items-center gap-1 text-xs">
                   <button
                     type="button"
                     onClick={() => onLoadPreset('starter')}
-                    className="rounded-md px-2.5 py-1.5 text-xs font-medium text-[#a9b6aa] transition-colors hover:bg-white/6 hover:text-white whitespace-nowrap shrink-0"
+                    className="rounded-md px-2.5 py-1.5 text-xs font-medium text-[#a9b6aa] transition-colors hover:bg-white/6 hover:text-white whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#c5a25d]"
                   >
                     Woodland Preset
                   </button>
                   <button
                     type="button"
                     onClick={() => onLoadPreset('zen')}
-                    className="rounded-md px-2.5 py-1.5 text-xs font-medium text-[#a9b6aa] transition-colors hover:bg-white/6 hover:text-white whitespace-nowrap shrink-0"
+                    className="rounded-md px-2.5 py-1.5 text-xs font-medium text-[#a9b6aa] transition-colors hover:bg-white/6 hover:text-white whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#c5a25d]"
                   >
-                    Moss & Slate
+                    Moss &amp; Slate
                   </button>
                   <button
                     type="button"
                     onClick={() => onLoadPreset('empty')}
-                    className="rounded-md px-2.5 py-1.5 text-xs font-medium text-[#b99595] transition-colors hover:bg-red-950/40 hover:text-red-200 whitespace-nowrap shrink-0"
+                    className="rounded-md px-2.5 py-1.5 text-xs font-medium text-[#c09898] transition-colors hover:bg-red-950/40 hover:text-red-200 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#c5a25d]"
                   >
                     Clear Soil
                   </button>
                 </div>
               </div>
 
-              {/* Contextual Sub-Bar: Variant Picker OR Selected Specimen Editor */}
               {activePlacementType ? (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#0d100e] px-3 py-2">
-                  <div className="flex items-center gap-1.5">
-                    <span className="mr-1 text-xs text-[#8f9d90]">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/6 bg-[#090c0a] px-3 py-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="mr-1 text-xs text-[#9ca797]">
                       {SPECIMEN_LABELS[activePlacementType]} style:
                     </span>
                     {VARIANT_NAMES[activePlacementType].map((vName, idx) => (
@@ -275,9 +329,9 @@ export const ControlDock: React.FC<ControlDockProps> = ({
                         key={vName}
                         type="button"
                         onClick={() => onVariantChange(idx)}
-                        className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                        className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#c5a25d] ${
                           activeVariant === idx
-                            ? 'bg-[#2a3f30] text-white'
+                            ? 'bg-[#253c2e] text-[#f4f2ea]'
                             : 'text-[#9aa89b] hover:text-white'
                         }`}
                       >
@@ -285,17 +339,17 @@ export const ControlDock: React.FC<ControlDockProps> = ({
                       </button>
                     ))}
                   </div>
-                  <span className="text-xs text-[#7f8d80]">
-                    Click soil inside vessel to place
+                  <span className="text-xs text-[#839184]">
+                    Click soil inside vessel to plant · Esc to cancel
                   </span>
                 </div>
               ) : selectedSpecimen ? (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[#0d100e] px-3 py-2">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#b59457]/20 bg-[#090c0a] px-3 py-2">
                   <div className="flex items-center gap-2 text-xs text-[#d6dfd7]">
-                    <span className="font-medium text-white">
+                    <span className="font-medium text-[#f2e8cf]">
                       {VARIANT_NAMES[selectedSpecimen.type][selectedSpecimen.variant]}
                     </span>
-                    <span aria-hidden="true" className="text-white/25">
+                    <span aria-hidden="true" className="text-[#b59457]/45">
                       ·
                     </span>
                     <span className="text-[#8d9b8e]">Drag on soil to reposition</span>
@@ -305,24 +359,26 @@ export const ControlDock: React.FC<ControlDockProps> = ({
                     <button
                       type="button"
                       onClick={onCycleSelectedVariant}
-                      className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-[#191f1b] px-2.5 py-1 text-xs font-medium text-[#d2dbd3] hover:border-white/25 hover:text-white whitespace-nowrap"
+                      className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-[#151b17] px-2.5 py-1 text-xs font-medium text-[#d2dbd3] hover:border-[#b59457]/40 hover:text-white whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#c5a25d]"
                     >
-                      <Shuffle className="h-3 w-3" />
+                      <Shuffle className="h-3 w-3 text-[#c9a867]" />
                       <span>Variant</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => onRotateSelected(-Math.PI / 8)}
                       aria-label="Rotate Left"
-                      className="inline-flex items-center rounded-md border border-white/10 bg-[#191f1b] p-1.5 text-[#d2dbd3] hover:border-white/25 hover:text-white"
+                      title="Rotate left"
+                      className="inline-flex items-center rounded-md border border-white/10 bg-[#151b17] p-1.5 text-[#d2dbd3] hover:border-[#b59457]/40 hover:text-white focus-visible:outline-2 focus-visible:outline-[#c5a25d]"
                     >
                       <RotateCcw className="h-3.5 w-3.5" />
                     </button>
                     <button
                       type="button"
                       onClick={() => onRotateSelected(Math.PI / 8)}
-                      aria-label="Rotate Right"
-                      className="inline-flex items-center rounded-md border border-white/10 bg-[#191f1b] p-1.5 text-[#d2dbd3] hover:border-white/25 hover:text-white"
+                      aria-label="Rotate Right (R)"
+                      title="Rotate right (R)"
+                      className="inline-flex items-center rounded-md border border-white/10 bg-[#151b17] p-1.5 text-[#d2dbd3] hover:border-[#b59457]/40 hover:text-white focus-visible:outline-2 focus-visible:outline-[#c5a25d]"
                     >
                       <RotateCw className="h-3.5 w-3.5" />
                     </button>
@@ -338,7 +394,7 @@ export const ControlDock: React.FC<ControlDockProps> = ({
                         onChange={(e) => onScaleSelected(parseFloat(e.target.value))}
                         className="studio-slider w-20"
                       />
-                      <span className="font-mono-tabular w-9 text-right text-[#d8e0d8]">
+                      <span className="font-mono-tabular w-9 text-right text-[#efeede]">
                         {selectedSpecimen.scale.toFixed(2)}x
                       </span>
                     </label>
@@ -346,7 +402,8 @@ export const ControlDock: React.FC<ControlDockProps> = ({
                     <button
                       type="button"
                       onClick={onDeleteSelected}
-                      className="inline-flex items-center gap-1 rounded-md border border-red-500/25 bg-red-950/40 px-2.5 py-1 text-xs font-medium text-red-200 hover:border-red-400/50 hover:bg-red-900/50 whitespace-nowrap"
+                      title="Remove specimen (Del)"
+                      className="inline-flex items-center gap-1 rounded-md border border-red-500/25 bg-red-950/40 px-2.5 py-1 text-xs font-medium text-red-200 hover:border-red-400/50 hover:bg-red-900/50 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#c5a25d]"
                     >
                       <Trash2 className="h-3 w-3" />
                       <span>Remove</span>
@@ -354,9 +411,15 @@ export const ControlDock: React.FC<ControlDockProps> = ({
                   </div>
                 </div>
               ) : (
-                <div className="flex items-center justify-between rounded-lg bg-[#0d100e] px-3 py-2 text-xs text-[#8c9a8d]">
-                  <span>Click any fern, moss, stone, or driftwood to move, rotate, or resize.</span>
-                  <span className="hidden sm:inline text-[#728073]">Drag background to orbit · Scroll to zoom</span>
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/6 bg-[#090c0a] px-3 py-2 text-xs text-[#8d9b8e]">
+                  <span>
+                    <span className="font-mono-tabular text-[#cfd8cf]">{specimenCount} planted</span>
+                    <span aria-hidden="true" className="mx-2 text-[#b59457]/45">·</span>
+                    Click any specimen to move, rotate, or resize.
+                  </span>
+                  <span className="hidden text-[#748275] sm:inline">
+                    Double-click plant to focus · Scroll to zoom out to woods
+                  </span>
                 </div>
               )}
             </div>
@@ -364,14 +427,13 @@ export const ControlDock: React.FC<ControlDockProps> = ({
 
           {activeTab === 'atmosphere' && (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              {/* Time-of-Day Sunlight */}
-              <div className="flex flex-col gap-1.5 rounded-lg bg-[#0d100e] px-3 py-2">
+              <div className="flex flex-col gap-1.5 rounded-lg border border-white/6 bg-[#090c0a] px-3 py-2">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="inline-flex items-center gap-1.5 font-medium text-[#e4ebe4]">
-                    <Sun className="h-3.5 w-3.5 text-amber-300" />
+                  <span className="inline-flex items-center gap-1.5 font-medium text-[#efeede]">
+                    <Sun className="h-3.5 w-3.5 text-[#dfba70]" />
                     <span>Sunlight</span>
                   </span>
-                  <span className="font-mono-tabular text-[11px] text-[#9fb0a0]">
+                  <span className="font-mono-tabular text-[11px] text-[#a9b3a2]">
                     {formatTimeLabel(atmosphere.timeOfDay)}
                   </span>
                 </div>
@@ -385,32 +447,33 @@ export const ControlDock: React.FC<ControlDockProps> = ({
                   className="studio-slider w-full"
                 />
                 <div className="flex items-center justify-between gap-1 pt-0.5">
-                  {[
-                    { label: 'Dawn', h: 6.5 },
-                    { label: 'Noon', h: 12.5 },
-                    { label: 'Golden', h: 17.25 },
-                    { label: 'Night', h: 22.5 },
-                  ].map((p) => (
-                    <button
-                      key={p.label}
-                      type="button"
-                      onClick={() => onAtmosphereChange({ timeOfDay: p.h })}
-                      className="rounded px-1.5 py-0.5 text-[11px] text-[#93a394] transition-colors hover:bg-white/8 hover:text-white"
-                    >
-                      {p.label}
-                    </button>
-                  ))}
+                  {SUNLIGHT_PRESETS.map((p) => {
+                    const active = p.match(atmosphere.timeOfDay);
+                    return (
+                      <button
+                        key={p.label}
+                        type="button"
+                        onClick={() => onAtmosphereChange({ timeOfDay: p.h })}
+                        className={`rounded px-1.5 py-0.5 text-[11px] transition-colors whitespace-nowrap ${
+                          active
+                            ? 'bg-[#262015] text-[#f0dca8]'
+                            : 'text-[#93a394] hover:bg-white/8 hover:text-white'
+                        }`}
+                      >
+                        {p.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
-              {/* Internal Mist */}
-              <div className="flex flex-col gap-1.5 rounded-lg bg-[#0d100e] px-3 py-2">
+              <div className="flex flex-col gap-1.5 rounded-lg border border-white/6 bg-[#090c0a] px-3 py-2">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="inline-flex items-center gap-1.5 font-medium text-[#e4ebe4]">
-                    <CloudFog className="h-3.5 w-3.5 text-emerald-300" />
+                  <span className="inline-flex items-center gap-1.5 font-medium text-[#efeede]">
+                    <CloudFog className="h-3.5 w-3.5 text-[#7cc497]" />
                     <span>Internal Mist</span>
                   </span>
-                  <span className="font-mono-tabular text-[11px] text-[#9fb0a0]">
+                  <span className="font-mono-tabular text-[11px] text-[#a9b3a2]">
                     {Math.round(atmosphere.mist * 100)}%
                   </span>
                 </div>
@@ -429,15 +492,14 @@ export const ControlDock: React.FC<ControlDockProps> = ({
                 </div>
               </div>
 
-              {/* Gentle Rain & Audio */}
-              <div className="flex flex-col gap-1.5 rounded-lg bg-[#0d100e] px-3 py-2">
+              <div className="flex flex-col gap-1.5 rounded-lg border border-white/6 bg-[#090c0a] px-3 py-2">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="inline-flex items-center gap-1.5 font-medium text-[#e4ebe4]">
+                  <span className="inline-flex items-center gap-1.5 font-medium text-[#efeede]">
                     <CloudRain className="h-3.5 w-3.5 text-sky-300" />
                     <span>Gentle Rain</span>
                   </span>
                   <div className="flex items-center gap-2">
-                    <span className="font-mono-tabular text-[11px] text-[#9fb0a0]">
+                    <span className="font-mono-tabular text-[11px] text-[#a9b3a2]">
                       {Math.round(atmosphere.rain * 100)}%
                     </span>
                     <button
@@ -445,9 +507,9 @@ export const ControlDock: React.FC<ControlDockProps> = ({
                       onClick={() => onAtmosphereChange({ soundEnabled: !atmosphere.soundEnabled })}
                       aria-label={atmosphere.soundEnabled ? 'Mute rain audio' : 'Play rain audio'}
                       title={atmosphere.soundEnabled ? 'Mute rain audio' : 'Play ambient rain sound'}
-                      className={`rounded p-1 transition-colors ${
+                      className={`rounded p-1 transition-colors focus-visible:outline-2 focus-visible:outline-[#c5a25d] ${
                         atmosphere.soundEnabled
-                          ? 'bg-emerald-900/70 text-emerald-200'
+                          ? 'bg-[#1f3b2c] text-[#cce6d4]'
                           : 'text-[#849285] hover:text-white'
                       }`}
                     >
@@ -470,32 +532,34 @@ export const ControlDock: React.FC<ControlDockProps> = ({
                 />
                 <div className="flex items-center justify-between text-[11px] text-[#7c8a7d]">
                   <span>Dry</span>
-                  <span>Showers & wet sheen</span>
+                  <span>Showers &amp; wet sheen</span>
                 </div>
               </div>
             </div>
           )}
 
           {activeTab === 'view' && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[#0d100e] px-3 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-white/6 bg-[#090c0a] px-3 py-2.5">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="mr-1.5 text-xs text-[#8f9d90]">Camera Angle:</span>
+                <span className="mr-1.5 text-xs text-[#9ca797]">Camera Angle:</span>
                 {(
                   [
-                    { id: 'showcase', label: 'Showcase' },
+                    { id: 'showcase', label: 'Conservatory' },
+                    { id: 'inside', label: 'Step Inside' },
                     { id: 'canopy', label: 'Top Canopy' },
                     { id: 'macro', label: 'Macro Close' },
                     { id: 'side', label: 'Profile' },
+                    { id: 'grounds', label: 'Grounds' },
                   ] as { id: CameraPreset; label: string }[]
                 ).map((cam) => (
                   <button
                     key={cam.id}
                     type="button"
                     onClick={() => onCameraPreset(cam.id)}
-                    className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#c5a25d] ${
                       cameraPreset === cam.id
-                        ? 'bg-[#2a3f30] text-white'
-                        : 'bg-[#171c18] text-[#9aa89b] hover:text-white'
+                        ? 'bg-[#23382b] text-[#f4f2ea]'
+                        : 'bg-[#151b17] text-[#9aa89b] hover:text-white'
                     }`}
                   >
                     {cam.label}
@@ -503,8 +567,157 @@ export const ControlDock: React.FC<ControlDockProps> = ({
                 ))}
               </div>
               <span className="text-xs text-[#7e8c7f]">
-                Press H to toggle controls · R to rotate selected
+                V to step inside · Scroll to zoom wide · F for fullscreen
               </span>
+            </div>
+          )}
+
+          {activeTab === 'visual' && (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {/* Column 1: Render Quality, Shadows & Exposure */}
+              <div className="flex flex-col gap-2 rounded-lg border border-white/6 bg-[#090c0a] px-3 py-2">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-medium text-[#efeede]">
+                    <SlidersHorizontal className="h-3.5 w-3.5 text-[#c9a867]" />
+                    <span>Render Detail</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onVisualSettingsChange({ shadows: !visualSettings.shadows })}
+                    className={`rounded px-2 py-0.5 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+                      visualSettings.shadows
+                        ? 'bg-[#1f3b2c] text-[#cce6d4]'
+                        : 'bg-[#151b17] text-[#849285] hover:text-white'
+                    }`}
+                  >
+                    {visualSettings.shadows ? 'Shadows On' : 'Shadows Off'}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-3 gap-1 rounded-md border border-white/6 bg-[#0e1310] p-0.5">
+                  {QUALITY_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => onVisualSettingsChange({ renderScale: opt.id })}
+                      className={`rounded px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                        visualSettings.renderScale === opt.id
+                          ? 'bg-[#23382b] text-[#f4f2ea]'
+                          : 'text-[#8d9b8e] hover:text-white'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-2 pt-0.5 text-xs">
+                  <span className="text-[11px] text-[#9ca797]">Exposure</span>
+                  <input
+                    type="range"
+                    min={0.75}
+                    max={1.45}
+                    step={0.02}
+                    value={visualSettings.exposure}
+                    onChange={(e) => onVisualSettingsChange({ exposure: parseFloat(e.target.value) })}
+                    className="studio-slider flex-1"
+                  />
+                  <span className="font-mono-tabular w-9 text-right text-[11px] text-[#efeede]">
+                    {visualSettings.exposure.toFixed(2)}
+                  </span>
+                </div>
+              </div>
+
+              {/* Column 2: Outer Snow, Stars & Fireflies */}
+              <div className="flex flex-col gap-2 rounded-lg border border-white/6 bg-[#090c0a] px-3 py-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-medium text-[#efeede]">
+                    <Snowflake className="h-3.5 w-3.5 text-sky-200" />
+                    <span>Outer Snow</span>
+                  </span>
+                  <span className="font-mono-tabular text-[11px] text-[#a9b3a2]">
+                    {formatSnowLabel(visualSettings.snowIntensity)}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={1.5}
+                  step={0.05}
+                  value={visualSettings.snowIntensity}
+                  onChange={(e) => onVisualSettingsChange({ snowIntensity: parseFloat(e.target.value) })}
+                  className="studio-slider w-full"
+                />
+
+                <div className="flex items-center justify-between gap-2 pt-0.5 text-xs">
+                  <span className="inline-flex items-center gap-1 text-[11px] text-[#9ca797]">
+                    <Sparkles className="h-3 w-3 text-[#dfba70]" />
+                    <span>Stars</span>
+                  </span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1.5}
+                    step={0.05}
+                    value={visualSettings.starBrightness}
+                    onChange={(e) => onVisualSettingsChange({ starBrightness: parseFloat(e.target.value) })}
+                    className="studio-slider flex-1"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => onVisualSettingsChange({ fireflies: !visualSettings.fireflies })}
+                    className={`rounded px-2 py-0.5 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+                      visualSettings.fireflies
+                        ? 'bg-[#262015] text-[#f0dca8]'
+                        : 'bg-[#151b17] text-[#849285] hover:text-white'
+                    }`}
+                  >
+                    {visualSettings.fireflies ? 'Fireflies' : 'No Spores'}
+                  </button>
+                </div>
+              </div>
+
+              {/* Column 3: Breeze Sway, Glass Sheen & Reset */}
+              <div className="flex flex-col gap-2 rounded-lg border border-white/6 bg-[#090c0a] px-3 py-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-medium text-[#efeede]">
+                    <Wind className="h-3.5 w-3.5 text-[#7cc497]" />
+                    <span>Breeze Sway</span>
+                  </span>
+                  <span className="font-mono-tabular text-[11px] text-[#a9b3a2]">
+                    {visualSettings.windSway <= 0.02 ? 'Calm' : `${Math.round(visualSettings.windSway * 100)}%`}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={1.5}
+                  step={0.05}
+                  value={visualSettings.windSway}
+                  onChange={(e) => onVisualSettingsChange({ windSway: parseFloat(e.target.value) })}
+                  className="studio-slider w-full"
+                />
+
+                <div className="flex items-center justify-between gap-2 pt-0.5 text-xs">
+                  <span className="text-[11px] text-[#9ca797] whitespace-nowrap">Glass</span>
+                  <input
+                    type="range"
+                    min={0.3}
+                    max={1.5}
+                    step={0.05}
+                    value={visualSettings.glassSheen}
+                    onChange={(e) => onVisualSettingsChange({ glassSheen: parseFloat(e.target.value) })}
+                    className="studio-slider flex-1"
+                  />
+                  <button
+                    type="button"
+                    onClick={onResetVisualSettings}
+                    className="rounded px-2 py-0.5 text-[11px] font-medium text-[#a9b6aa] transition-colors hover:bg-white/8 hover:text-white whitespace-nowrap shrink-0"
+                  >
+                    Reset
+                  </button>
+                </div>
+              </div>
             </div>
           )}
         </div>

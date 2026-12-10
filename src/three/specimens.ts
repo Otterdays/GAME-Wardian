@@ -14,13 +14,16 @@ export interface SpecimenMaterialLibrary {
   shadowMat: THREE.MeshBasicMaterial;
   colliderMat: THREE.MeshBasicMaterial;
   shadowPlaneGeo: THREE.PlaneGeometry;
-  update: (elapsed: number, rain: number, wetness: number) => void;
+  update: (windPhase: number, rain: number, wetness: number, windSway?: number) => void;
   dispose: () => void;
 }
 
 const _cWhite = new THREE.Color('#ffffff');
 
-function applySwayShader(mat: THREE.MeshStandardMaterial, uniforms: { uTime: { value: number }; uSway: { value: number } }) {
+function applySwayShader(
+  mat: THREE.MeshStandardMaterial,
+  uniforms: { uTime: { value: number }; uSway: { value: number } },
+) {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = uniforms.uTime;
     shader.uniforms.uSway = uniforms.uSway;
@@ -47,67 +50,74 @@ export function createSpecimenMaterialLibrary(textures: ProceduralTextureSet): S
   const fernFrondMat = new THREE.MeshStandardMaterial({
     map: textures.fernAlbedo,
     bumpMap: textures.fernBump,
-    bumpScale: 0.01,
+    bumpScale: 0.012,
     vertexColors: true,
-    roughness: 0.36,
-    metalness: 0.04,
+    roughness: 0.42,
+    metalness: 0.03,
+    envMapIntensity: 0.42,
     side: THREE.DoubleSide,
   });
   applySwayShader(fernFrondMat, swayUniforms);
 
   const fernStemMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.56,
+    roughness: 0.58,
     metalness: 0.04,
+    envMapIntensity: 0.4,
   });
   applySwayShader(fernStemMat, swayUniforms);
 
   const crownMat = new THREE.MeshStandardMaterial({
     bumpMap: textures.woodBump,
-    bumpScale: 0.015,
+    bumpScale: 0.016,
     vertexColors: true,
-    roughness: 0.88,
+    roughness: 0.9,
     metalness: 0.02,
+    envMapIntensity: 0.35,
   });
 
   const mossMat = new THREE.MeshStandardMaterial({
     map: textures.mossAlbedo,
     bumpMap: textures.mossBump,
-    bumpScale: 0.024,
+    bumpScale: 0.03,
     vertexColors: true,
-    roughness: 0.92,
+    roughness: 0.94,
     metalness: 0.0,
+    envMapIntensity: 0.32,
   });
 
   const sporeMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.34,
     metalness: 0.1,
+    envMapIntensity: 0.75,
   });
 
   const stoneMat = new THREE.MeshStandardMaterial({
     map: textures.stoneAlbedo,
     bumpMap: textures.stoneBump,
-    bumpScale: 0.02,
+    bumpScale: 0.024,
     vertexColors: true,
-    roughness: 0.68,
+    roughness: 0.72,
     metalness: 0.06,
+    envMapIntensity: 0.45,
   });
 
   const woodMat = new THREE.MeshStandardMaterial({
     map: textures.woodAlbedo,
     bumpMap: textures.woodBump,
-    bumpScale: 0.024,
+    bumpScale: 0.028,
     vertexColors: true,
-    roughness: 0.8,
-    metalness: 0.03,
+    roughness: 0.84,
+    metalness: 0.02,
+    envMapIntensity: 0.38,
   });
 
   const shadowMat = new THREE.MeshBasicMaterial({
     map: textures.contactShadow,
     transparent: true,
     depthWrite: false,
-    opacity: 0.44,
+    opacity: 0.52,
   });
 
   const colliderMat = new THREE.MeshBasicMaterial({
@@ -123,13 +133,13 @@ export function createSpecimenMaterialLibrary(textures: ProceduralTextureSet): S
     wetRough: number;
     darken: number;
   }> = [
-    { mat: fernFrondMat, dryRough: 0.36, wetRough: 0.14, darken: 0.86 },
-    { mat: fernStemMat, dryRough: 0.56, wetRough: 0.22, darken: 0.82 },
-    { mat: crownMat, dryRough: 0.88, wetRough: 0.58, darken: 0.72 },
-    { mat: mossMat, dryRough: 0.92, wetRough: 0.42, darken: 0.8 },
+    { mat: fernFrondMat, dryRough: 0.42, wetRough: 0.15, darken: 0.86 },
+    { mat: fernStemMat, dryRough: 0.58, wetRough: 0.22, darken: 0.82 },
+    { mat: crownMat, dryRough: 0.9, wetRough: 0.6, darken: 0.72 },
+    { mat: mossMat, dryRough: 0.94, wetRough: 0.45, darken: 0.8 },
     { mat: sporeMat, dryRough: 0.34, wetRough: 0.15, darken: 0.88 },
-    { mat: stoneMat, dryRough: 0.68, wetRough: 0.16, darken: 0.64 },
-    { mat: woodMat, dryRough: 0.8, wetRough: 0.3, darken: 0.62 },
+    { mat: stoneMat, dryRough: 0.72, wetRough: 0.18, darken: 0.65 },
+    { mat: woodMat, dryRough: 0.84, wetRough: 0.32, darken: 0.64 },
   ];
 
   let lastWet = -1;
@@ -145,9 +155,9 @@ export function createSpecimenMaterialLibrary(textures: ProceduralTextureSet): S
     shadowMat,
     colliderMat,
     shadowPlaneGeo,
-    update: (elapsed: number, rain: number, wetness: number) => {
-      swayUniforms.uTime.value = elapsed;
-      swayUniforms.uSway.value = 1 + rain * 1.45;
+    update: (windPhase: number, rain: number, wetness: number, windSway = 1) => {
+      swayUniforms.uTime.value = windPhase;
+      swayUniforms.uSway.value = (1 + rain * 1.45) * windSway;
 
       if (Math.abs(wetness - lastWet) > 0.004) {
         lastWet = wetness;
@@ -158,6 +168,8 @@ export function createSpecimenMaterialLibrary(textures: ProceduralTextureSet): S
           const mul = THREE.MathUtils.lerp(1.0, e.darken, w);
           e.mat.color.copy(_cWhite).multiplyScalar(mul);
         }
+        fernFrondMat.envMapIntensity = THREE.MathUtils.lerp(0.42, 0.78, w);
+        stoneMat.envMapIntensity = THREE.MathUtils.lerp(0.45, 0.85, w);
       }
     },
     dispose: () => {
@@ -183,9 +195,6 @@ function seededRand(seed: number) {
   };
 }
 
-/**
- * Normalizes any BufferGeometry to non-indexed {position, normal, uv, color} for safe, zero-overhead merging.
- */
 function bakeForMerge(
   inputGeo: THREE.BufferGeometry,
   baseColor: THREE.Color,
@@ -206,7 +215,6 @@ function bakeForMerge(
     geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
   }
 
-  // Strip mismatched attributes before mergeGeometries
   for (const attrName of Object.keys(geo.attributes)) {
     if (attrName !== 'position' && attrName !== 'normal' && attrName !== 'uv') {
       geo.deleteAttribute(attrName);
@@ -293,10 +301,10 @@ function createFernBladeGeometry(
 
     const env = Math.sin(Math.pow(t, 0.72) * Math.PI);
     const serration =
-      pinnateCount > 0 ? 0.3 + 0.7 * Math.pow(Math.abs(Math.sin(t * Math.PI * pinnateCount)), 0.55) : 1;
+      pinnateCount > 0 ? 0.28 + 0.72 * Math.pow(Math.abs(Math.sin(t * Math.PI * pinnateCount)), 0.55) : 1;
     const halfW = maxHalfWidth * env * serration * (t < 0.1 ? t / 0.1 : 1);
 
-    const creaseDip = -halfW * 0.15;
+    const creaseDip = -halfW * 0.16;
     const ruffle = ruffleAmp * Math.sin(t * 28.0) * env;
 
     positions.push(
@@ -366,29 +374,31 @@ function buildFernGroup(data: SpecimenData, mats: SpecimenMaterialLibrary): THRE
   const rand = seededRand(data.seed);
   const group = new THREE.Group();
 
-  // 1. Root Crown Collar (merged static base)
   const crownPts = [
     new THREE.Vector2(0.0, 0.0),
-    new THREE.Vector2(0.078, 0.0),
-    new THREE.Vector2(0.088, 0.032),
-    new THREE.Vector2(0.062, 0.068),
-    new THREE.Vector2(0.025, 0.086),
+    new THREE.Vector2(0.08, 0.0),
+    new THREE.Vector2(0.09, 0.032),
+    new THREE.Vector2(0.064, 0.068),
+    new THREE.Vector2(0.025, 0.088),
     new THREE.Vector2(0.0, 0.075),
   ];
-  const crownGeo = bakeForMerge(new THREE.LatheGeometry(crownPts, 12), new THREE.Color('#3b2d1f'), new THREE.Color('#5a4731'), 0.09);
+  const crownGeo = bakeForMerge(
+    new THREE.LatheGeometry(crownPts, 12),
+    new THREE.Color('#2d2116'),
+    new THREE.Color('#4a3927'),
+    0.09,
+  );
   const crown = new THREE.Mesh(crownGeo, mats.crownMat);
   crown.castShadow = true;
   crown.receiveShadow = true;
   group.add(crown);
 
-  // 2. Collect all stems (fiddleheads + frond rachises) & all blades into 2 merged swaying meshes!
   const stemGeos: THREE.BufferGeometry[] = [];
   const bladeGeos: THREE.BufferGeometry[] = [];
 
-  const stemBaseCol = data.variant === 1 ? new THREE.Color('#221712') : new THREE.Color('#3e5a2b');
-  const stemTipCol = data.variant === 1 ? new THREE.Color('#3d2c22') : new THREE.Color('#6a8e43');
+  const stemBaseCol = data.variant === 1 ? new THREE.Color('#1c120d') : new THREE.Color('#2f4820');
+  const stemTipCol = data.variant === 1 ? new THREE.Color('#322219') : new THREE.Color('#4d6f30');
 
-  // Fiddlehead spiral crosiers
   for (let f = 0; f < 2; f++) {
     const angle = rand() * Math.PI * 2;
     const pts: THREE.Vector3[] = [];
@@ -409,22 +419,21 @@ function buildFernGroup(data: SpecimenData, mats: SpecimenMaterialLibrary): THRE
     stemGeos.push(bakeForMerge(fg, stemBaseCol, stemTipCol, 0.25));
   }
 
-  const hueShift = (rand() - 0.5) * 0.035;
+  const hueShift = (rand() - 0.5) * 0.03;
   const leafBaseCol =
     data.variant === 0
-      ? new THREE.Color().setHSL(0.31 + hueShift, 0.5, 0.26)
+      ? new THREE.Color().setHSL(0.32 + hueShift, 0.52, 0.19)
       : data.variant === 1
-        ? new THREE.Color().setHSL(0.28 + hueShift, 0.54, 0.34)
-        : new THREE.Color().setHSL(0.34 + hueShift, 0.58, 0.25);
+        ? new THREE.Color().setHSL(0.29 + hueShift, 0.54, 0.24)
+        : new THREE.Color().setHSL(0.34 + hueShift, 0.58, 0.18);
   const leafTipCol =
     data.variant === 0
-      ? new THREE.Color().setHSL(0.27 + hueShift, 0.58, 0.45)
+      ? new THREE.Color().setHSL(0.28 + hueShift, 0.58, 0.36)
       : data.variant === 1
-        ? new THREE.Color().setHSL(0.25 + hueShift, 0.62, 0.52)
-        : new THREE.Color().setHSL(0.3 + hueShift, 0.62, 0.42);
+        ? new THREE.Color().setHSL(0.26 + hueShift, 0.6, 0.42)
+        : new THREE.Color().setHSL(0.31 + hueShift, 0.62, 0.34);
 
   if (data.variant === 1) {
-    // Maidenhair: delicate wiry stems + fanned scalloped leaflets merged into 2 draw calls
     const leafletShape = new THREE.Shape();
     leafletShape.moveTo(0, 0);
     leafletShape.quadraticCurveTo(0.045, 0.025, 0.04, 0.065);
@@ -474,7 +483,6 @@ function buildFernGroup(data: SpecimenData, mats: SpecimenMaterialLibrary): THRE
     }
     baseLeafletGeo.dispose();
   } else {
-    // Sword Fern (0) or Hart's Tongue (2)
     const frondCount = data.variant === 0 ? 10 : 8;
     for (let i = 0; i < frondCount; i++) {
       const angle = (i / frondCount) * Math.PI * 2 + (rand() - 0.5) * 0.26;
@@ -562,7 +570,7 @@ function buildMossGroup(data: SpecimenData, mats: SpecimenMaterialLibrary): THRE
   const sporeGeos: THREE.BufferGeometry[] = [];
 
   const cushionCount = data.variant === 1 ? 7 : data.variant === 2 ? 4 : 5;
-  const baseHues = [0.27, 0.29, 0.24];
+  const baseHues = [0.28, 0.3, 0.25];
 
   for (let i = 0; i < cushionCount; i++) {
     const isHero = i === 0;
@@ -578,8 +586,8 @@ function buildMossGroup(data: SpecimenData, mats: SpecimenMaterialLibrary): THRE
     }
 
     const h = baseHues[i % baseHues.length] + (rand() - 0.5) * 0.03;
-    const lowCol = new THREE.Color().setHSL(h, 0.48, 0.22);
-    const highCol = new THREE.Color().setHSL(h - 0.02, 0.56, 0.42);
+    const lowCol = new THREE.Color().setHSL(h, 0.48, 0.16);
+    const highCol = new THREE.Color().setHSL(h - 0.02, 0.52, 0.32);
     cushionGeos.push(bakeForMerge(geo, lowCol, highCol, height));
   }
 
@@ -591,10 +599,9 @@ function buildMossGroup(data: SpecimenData, mats: SpecimenMaterialLibrary): THRE
     group.add(mesh);
   }
 
-  // Sporophyte setae stalks & capsules merged into 1 draw call
   const sporeCount = data.variant === 2 ? 12 : 4;
-  const stalkCol = new THREE.Color('#7a6a33');
-  const capCol = new THREE.Color('#c89238');
+  const stalkCol = new THREE.Color('#635428');
+  const capCol = new THREE.Color('#b67f2c');
   const baseCap = new THREE.SphereGeometry(0.011, 7, 5);
   baseCap.scale(1, 1.45, 1);
 
@@ -679,8 +686,8 @@ function buildStoneGroup(data: SpecimenData, mats: SpecimenMaterialLibrary): THR
   const stoneGeos: THREE.BufferGeometry[] = [];
 
   if (data.variant === 1) {
-    const baseSlate = new THREE.Color('#4d5559');
-    const topSlate = new THREE.Color('#6f787c');
+    const baseSlate = new THREE.Color('#343a3d');
+    const topSlate = new THREE.Color('#586064');
     for (let i = 0; i < 4; i++) {
       const shape = new THREE.Shape();
       const pts = 6;
@@ -709,8 +716,8 @@ function buildStoneGroup(data: SpecimenData, mats: SpecimenMaterialLibrary): THR
     }
   } else {
     const isBoulder = data.variant === 2;
-    const baseRockCol = isBoulder ? new THREE.Color('#474b47') : new THREE.Color('#626059');
-    const topRockCol = isBoulder ? new THREE.Color('#6e736c') : new THREE.Color('#8a867b');
+    const baseRockCol = isBoulder ? new THREE.Color('#333733') : new THREE.Color('#47453f');
+    const topRockCol = isBoulder ? new THREE.Color('#5a5f58') : new THREE.Color('#706c62');
 
     const heroGeo = createSculptedRock(
       isBoulder ? 0.24 : 0.21,
@@ -736,7 +743,7 @@ function buildStoneGroup(data: SpecimenData, mats: SpecimenMaterialLibrary): THR
       patchGeo.rotateY(rand() * Math.PI);
       patchGeo.translate(0.03, 0.22, -0.02);
       const mossPatch = new THREE.Mesh(
-        bakeForMerge(patchGeo, new THREE.Color('#3b682e'), new THREE.Color('#639a45'), 0.28),
+        bakeForMerge(patchGeo, new THREE.Color('#254d1e'), new THREE.Color('#477531'), 0.28),
         mats.mossMat,
       );
       mossPatch.castShadow = true;
@@ -764,16 +771,16 @@ function buildDriftwoodGroup(data: SpecimenData, mats: SpecimenMaterialLibrary):
 
   const barkBase =
     data.variant === 0
-      ? new THREE.Color('#635040')
+      ? new THREE.Color('#49392c')
       : data.variant === 1
-        ? new THREE.Color('#574333')
-        : new THREE.Color('#4a3c30');
+        ? new THREE.Color('#423124')
+        : new THREE.Color('#382c22');
   const barkTop =
     data.variant === 0
-      ? new THREE.Color('#9c8974')
+      ? new THREE.Color('#806e5b')
       : data.variant === 1
-        ? new THREE.Color('#8c735c')
-        : new THREE.Color('#7a6856');
+        ? new THREE.Color('#755f4a')
+        : new THREE.Color('#665545');
 
   let mainPts: THREE.Vector3[];
   if (data.variant === 0) {
@@ -838,14 +845,13 @@ function buildDriftwoodGroup(data: SpecimenData, mats: SpecimenMaterialLibrary):
     group.add(woodMesh);
   }
 
-  // Clinging moss cushion on dorsal curve
   const patchPos = mainCurve.getPointAt(data.variant === 2 ? 0.55 : 0.42);
   const patchGeo = createSculptedDome(0.08, 0.044, data.seed + 71, 2);
   patchGeo.rotateX(0.2);
   patchGeo.rotateY(rand() * Math.PI);
   patchGeo.translate(patchPos.x, patchPos.y + 0.03, patchPos.z);
   const mossPatch = new THREE.Mesh(
-    bakeForMerge(patchGeo, new THREE.Color('#3b682e'), new THREE.Color('#649d46'), 0.45),
+    bakeForMerge(patchGeo, new THREE.Color('#254d1e'), new THREE.Color('#477531'), 0.45),
     mats.mossMat,
   );
   mossPatch.castShadow = true;
@@ -878,9 +884,6 @@ export function createSpecimenGroup(data: SpecimenData, mats: SpecimenMaterialLi
   return group;
 }
 
-/**
- * Disposes only per-specimen BufferGeometries (leaving shared MaterialLibrary untouched).
- */
 export function disposeSpecimenGroup(group: THREE.Group, mats: SpecimenMaterialLibrary) {
   group.traverse((child) => {
     if ((child as THREE.Mesh).isMesh) {
